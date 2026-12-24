@@ -2,10 +2,11 @@
 
 로그인할 때 창 없이 시작해 10초마다 새 자료가 있는지 묻는다. 받은 글과 기록은 이 PC의 data 폴더에만 남는다.
 """
-import hashlib, json, logging, logging.handlers, os, secrets, socket, subprocess, sys, time, urllib.error, urllib.request
+import base64, hashlib, json, logging, logging.handlers, os, secrets, socket, subprocess, sys, time, urllib.error, urllib.request
 from pathlib import Path
 
 import notes
+import tidy
 
 HERE = Path(__file__).resolve().parent
 DATA = HERE / "data"
@@ -146,20 +147,41 @@ def source(m, d):
 
 
 # ── 노트 쓰기 ──
-def ask_claude(prompt):
+def ask_claude(prompt, system="prompt.md", schema=notes.SCHEMA, images=(), timeout=1200):
     box = HERE / "empty"  # 다른 파일이 없는 폴더에서, 도구 없이 부른다. 자료 속 글이 PC에 무언가를 시킬 수 없다
     box.mkdir(exist_ok=True)
-    r = run([CFG["claude"], "-p", "--model", CFG["model"], "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence",
-             "--disable-slash-commands", "--system-prompt-file", str(HERE / "prompt.md"), "--output-format", "json", "--json-schema", json.dumps(notes.SCHEMA)],
-            1200, input=prompt, cwd=box)
+    cmd = [CFG["claude"], "-p", "--model", CFG["model"], "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence",
+           "--disable-slash-commands", "--system-prompt-file", str(HERE / system), "--json-schema", json.dumps(schema)]
+    if images:  # 사진은 글과 함께 메시지 하나로 넣는다
+        pics = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": base64.b64encode(Path(f).read_bytes()).decode()}} for f in images]
+        prompt = json.dumps({"type": "user", "message": {"role": "user", "content": [*pics, {"type": "text", "text": prompt}]}}) + "\n"
+        cmd += ["--input-format", "stream-json", "--output-format", "stream-json", "--verbose"]
+    else:
+        cmd += ["--output-format", "json"]
+    r = run(cmd, timeout, input=prompt, cwd=box)
     try:
-        o = json.loads(r.stdout)
-    except ValueError:
+        o = next(x for x in map(json.loads, filter(str.strip, reversed(r.stdout.splitlines()))) if x.get("type") == "result")
+    except (ValueError, StopIteration):
         raise Later("claude " + (r.stderr or r.stdout)[-300:])
     if o.get("is_error") or not o.get("structured_output"):
         raise Later("claude " + str(o.get("result"))[:300])
     log.info("claude %.0fs, turns %s", o.get("duration_ms", 0) / 1000, o.get("num_turns"))
     return o["structured_output"]
+
+
+def tidy_pages(raw, d):
+    """메모에 넣을 글을 사진과 대조해 다듬는다. 어떤 까닭으로든 안 되면 읽은 글을 그대로 준다."""
+    try:
+        text = "\n".join(f'<쪽 번호="{i + 1}">\n{t}\n</쪽>' for i, t in enumerate(raw))
+        out = ask_claude(f"사진 {len(raw)}장과, 기계가 그 사진에서 차례로 읽은 글입니다. 사진과 대조해 바로잡으세요.\n{text}", "tidy.md", tidy.SCHEMA,
+                         [d / f"{i + 1}.jpg" for i in range(len(raw))], 300 + 60 * len(raw))
+        (d / "tidy.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), "utf-8")
+        pages, rough, back = tidy.build(out, raw)
+        log.info("tidy: rough %d, numbers back %d, changed %d", rough, back, len(out["changed"]))
+        return {"pages": pages, "rough": rough == len(raw)}
+    except Exception as e:
+        log.info("tidy %s %s", type(e).__name__, str(e)[:300])
+        return {"pages": raw, "rough": True}
 
 
 def write_note(m, src):
@@ -200,6 +222,9 @@ def handle(m, job):
         if m["k"] == "pic" and not m.get("read"):
             say("read")
             keep["pages"] = read_pages(m, d)
+            if m.get("scan"):  # 메모는 읽은 글이 그대로 보이므로 한 번 다듬는다
+                say("tidy")
+                keep.update(tidy_pages(keep["pages"], d))
             return say("check")
         if m["k"] == "yt":
             say("read")
@@ -218,7 +243,7 @@ def handle(m, job):
 def todo(rows):
     for r in rows:
         m, j = r["mat"], r["job"] or {}
-        if m.get("st") != "off" and (j.get("n") != m["ask"] or j.get("s") in ("wait", "read", "write")):
+        if m.get("st") != "off" and (j.get("n") != m["ask"] or j.get("s") in ("wait", "read", "tidy", "write")):
             yield m, j
 
 
@@ -234,6 +259,8 @@ def main():
         d.mkdir(exist_ok=True)
         if m["k"] == "pic" and not m.get("read"):
             m["read"] = read_pages(m, d)
+        if m.get("scan"):
+            return Path(a[1]).write_text(json.dumps({"raw": m["read"], **tidy_pages(m["read"], d)}, ensure_ascii=False, indent=1), "utf-8") and None
         return Path(a[1]).write_text(json.dumps(write_note(m, source(m, d)), ensure_ascii=False, indent=1), "utf-8") and None
     h = logging.handlers.RotatingFileHandler(HERE / "worker.log", maxBytes=500_000, backupCount=1, encoding="utf-8")
     logging.basicConfig(level=logging.INFO, handlers=[h], format="%(asctime)s %(message)s")
