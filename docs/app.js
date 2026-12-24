@@ -14,8 +14,8 @@ const P={home:'M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z',book:'M
 const ic=n=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
 
 // ── 상태 S와 저장 줄(rows) 사이의 변환 ──
-// 저장되는 것: mat 자료, memo 메모(x 글, h 글의 하이라이트(mark.js), t 내 생각, add 나중에 덧붙인 말, done 완료한 때, mat 노트로 보낸 자료), set:seen 메모를 다시 보여 준 날, rv 자료별 복습 기록(no는 틀려서 오답 복습에 나올 말), wo 날짜별 운동, log 날짜별 복습 기록, set 설정, now 바쁜 날 표시
-// scan이 붙은 mat 줄은 자료가 아니라, 글 칸에 넣으려고 찍은 사진이다. 집 PC가 읽어 주면 글만 옮기고 지운다
+// 저장되는 것: mat 자료, memo 메모(x 글, h 글의 하이라이트(mark.js), t 내 생각, add 나중에 덧붙인 말, sc 글자를 읽기 전인 사진(scan) 번호, done 완료한 때, mat 노트로 보낸 자료), set:seen 메모를 다시 보여 준 날, rv 자료별 복습 기록(no는 틀려서 오답 복습에 나올 말), wo 날짜별 운동, log 날짜별 복습 기록, set 설정, now 바쁜 날 표시
+// scan이 붙은 mat 줄은 자료가 아니라, 글 칸에 넣으려고 찍은 사진이다. 집 PC가 읽어 주면 글만 옮기고 지운다(scan.js)
 // 읽기만 하는 것: note 자료별 요약노트(형식은 note.js), plan:main 운동 계획. 예전 사지선다의 quiz, q 줄은 읽지도 지우지도 않는다
 // 이 기기에만 남는 것: 적던 글(draft), 하던 복습(rev)과 오답 복습(qz)
 // plan:main은 앱이 읽기만 하는 운동 계획이다. order 순서대로 돌고, 거른 날이 있으면 다음 순서부터 잇는다. 계획이 없으면 data.js의 PLAN을 쓴다
@@ -79,12 +79,13 @@ const showLink=()=>document.querySelectorAll('[data-link]').forEach(e=>{e.textCo
 let undo=null,tt;
 const toast=(m,u)=>{undo=u||null;toastEl.innerHTML=`<span>${esc(m)}</span>${u?'<button data-a="undo">되돌리기</button>':''}`;
  (sheet.open?sheet:document.body).append(toastEl);toastEl.className='on';clearTimeout(tt);tt=setTimeout(()=>toastEl.className='',u?6000:3200)};
-const withUndo=(m,f)=>{const b=JSON.stringify(S);f();toast(m,()=>{S=JSON.parse(b);render()});render()};
+const withUndo=(m,f)=>{const b=JSON.stringify(S);f();toast(m,()=>{S={...JSON.parse(b),jobs:S.jobs,notes:S.notes};fill();render()});render()};
 
 // 자료의 상태: off 복습하지 않음, wait 노트가 아직 없음, new 노트를 처음 읽기 전, ready 복습 중
 // 맡긴 자료가 노트가 되기까지: wait PC를 기다림, read 글 뽑는 중, check 글 확인 필요, write 노트 쓰는 중, fail 실패. 맡기지 않았거나 다 됐으면 null
 const stage=m=>{const j=S.jobs[m.id];return!m.ask||m.st==='off'?null:j?.n!==m.ask?'wait':j.s==='done'?null:j.s};
-const STAGE={wait:'집 PC 대기',read:'글 뽑는 중',check:'글자 확인',write:'노트 쓰는 중',fail:'만들지 못함'};
+const STAGE={check:'글자 확인',write:'노트 쓰는 중',fail:'만들지 못함'};
+const stageSay=m=>{const g=stage(m),w=m.k==='yt'?'자막':'글자';return g==='wait'?(m.k==='txt'||m.read?'노트 쓰기 전':w+' 읽기 전'):g==='read'?w+' 읽는 중':STAGE[g]};
 const stat=m=>m.st==='off'?'off':!S.notes[m.id]?'wait':m.st==='ready'&&S.rv[m.id]?.due?'ready':'new';
 const rvOf=id=>S.rv[id]||(S.rv[id]=Note.blank());
 const due=()=>S.mats.filter(m=>stat(m)==='ready'&&S.rv[m.id]?.due&&S.rv[m.id].due<=day()).sort((a,b)=>S.rv[a.id].due<S.rv[b.id].due?-1:1);
@@ -113,8 +114,8 @@ const pickMemo=()=>{if(S.seen.d===day())return;
 const todayMemo=()=>S.seen.d===day()?S.memos.find(m=>m.id===S.seen.id&&!m.done):null;
 const ago=m=>{const n=span(day(0,m.at),day());return n>0?n+'일 전':'오늘'};
 const addLi=a=>`<p class="more"><small>${+a.d.slice(5,7)}월 ${+a.d.slice(8)}일</small><span class="pre">${esc(a.t)}</span></p>`;
-const memoLi=m=>`<li><div class="row mm"><button class="ck" role="checkbox" aria-checked="${!!m.done}" aria-label="${esc((m.t||m.x).slice(0,40))} 완료" data-a="done" data-v="${m.id}"><i>${ic('check')}</i></button>
- <button class="g ${m.done?'dim':''}" data-a="memo" data-v="${m.id}">${m.t?`<span class="cl2">${esc(m.t)}</span>`:''}${m.x?`<span class="cl2 ${m.t?'s':''}">${esc(Mark.texts(m.x,m.h).join(' · ')||m.x)}</span>`:''}<small>${ago(m)}${m.add?.length?` · 덧붙인 말 ${m.add.length}개`:''}</small></button></div></li>`;
+const memoLi=m=>`<li><div class="row mm"><button class="ck" role="checkbox" aria-checked="${!!m.done}" aria-label="${esc((m.t||m.x||'찍은 사진').slice(0,40))} 완료" data-a="done" data-v="${m.id}"><i>${ic('check')}</i></button>
+ <button class="g ${m.done?'dim':''}" data-a="memo" data-v="${m.id}">${m.t?`<span class="cl2">${esc(m.t)}</span>`:''}${m.x?`<span class="cl2 ${m.t?'s':''}">${esc(Mark.texts(m.x,m.h).join(' · ')||m.x)}</span>`:''}${memoPics(m,4)}<small>${m.sc?memoSay(m)+' · ':''}${ago(m)}${m.add?.length?` · 덧붙인 말 ${m.add.length}개`:''}</small></button></div></li>`;
 
 const V={
 today(){
@@ -128,7 +129,7 @@ today(){
  ${(go||n)&&wn?`<div style="margin-top:8px">${wb('q')}</div>`:''}<button class="sw" role="switch" aria-checked="${isBusy()}" data-a="busy"><i></i><span>바쁜 날 <small>복습 1장, 운동 10분</small></span></button></div></div>
  <div class="w">${nw.map(m=>`<section class="sec row"><div class="g"><h2>${esc(m.t)}</h2><p class="s">${esc(m.w)}</p></div><button class="lk" data-a="note" data-v="${m.id}">읽어 보기</button></section>`).join('')}
  <section class="sec row wo"><div class="g"><h2>${woName()}</h2><p class="s">${W().feel?'기록을 마쳤어요.':a?`${b}세트 중 ${a}세트 완료`:(restDay()?'오늘은 쉬는 날이에요. 하고 싶으면 해도 됩니다.':woItems().map(x=>esc(x.n)).join(', '))}</p></div><button class="lk" data-a="go" data-v="workout">${W().feel?'기록 보기':a?'이어서':'운동하기'}</button></section>
- ${mm?`<section class="sec again"><div class="row sp"><h2>지난 메모</h2><span class="s">${ago(mm)}</span></div><button class="body" data-a="memo" data-v="${mm.id}">${hl.length?`<span class="hls">${hl.slice(0,5).map(t=>`<span><mark class="cl6">${esc(t)}</mark></span>`).join('')}</span><small>${hl.length>5?`하이라이트 ${hl.length-5}개 더, `:''}글 전체 보기</small>`:mm.x?`<span class="ctx"><span class="pre cl6">${esc(mm.x)}</span></span>`:''}${mm.t?`<span class="pre cl6">${esc(mm.t)}</span>`:''}</button>${(mm.add||[]).slice(-3).map(addLi).join('')}
+ ${mm?`<section class="sec again"><div class="row sp"><h2>지난 메모</h2><span class="s">${ago(mm)}</span></div><button class="body" data-a="memo" data-v="${mm.id}">${hl.length?`<span class="hls">${hl.slice(0,5).map(t=>`<span><mark class="cl6">${esc(t)}</mark></span>`).join('')}</span><small>${hl.length>5?`하이라이트 ${hl.length-5}개 더, `:''}글 전체 보기</small>`:mm.x?`<span class="ctx"><span class="pre cl6">${esc(mm.x)}</span></span>`:''}${mm.sc?memoPics(mm,4)+`<small>${memoSay(mm)}</small>`:''}${mm.t?`<span class="pre cl6">${esc(mm.t)}</span>`:''}</button>${(mm.add||[]).slice(-3).map(addLi).join('')}
  <div class="two"><button class="btn q" data-a="say" data-v="${mm.id}">한마디 더 적기</button><button class="btn q" data-a="done" data-v="${mm.id}">완료</button></div></section>`:''}
  <p class="s" style="padding-bottom:20px"><span data-link class="link"></span></p></div>`},
 learn(){return `<div class="w"><div class="top"><h1>자료</h1><button class="lk" data-a="add" data-v="yt">자료 담기</button></div>
@@ -182,7 +183,7 @@ const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()
 function matList(){
  const f=(S.draft.find||'').trim(),l=S.mats.filter(m=>m.t.includes(f));
  return l.map(m=>{const s=stat(m),g=stage(m),nx=S.rv[m.id]?.due;
- return `<li><button class="row" data-a="mat" data-v="${m.id}"><span class="ic" style="background:var(--soft)">${ic(m.k)}</span><span class="g"><h3>${esc(m.t)}</h3><small>${esc(m.w)}</small></span><span class="tag ${g==='check'||s==='new'?'y':g==='fail'?'r':s==='ready'?'b':''}">${g?STAGE[g]:s==='wait'?'노트 없음':s==='off'?'복습 안 함':s==='new'?'새 노트':nx<=day()?'오늘 복습':when(nx)}</span></button></li>`}).join('')||`<li class="empty">${f?'찾는 자료가 없어요.':'아직 담은 자료가 없어요.'}</li>`}
+ return `<li><button class="row" data-a="mat" data-v="${m.id}"><span class="ic" style="background:var(--soft)">${ic(m.k)}</span><span class="g"><h3>${esc(m.t)}</h3><small>${esc(m.w)}</small></span><span class="tag ${g==='check'||s==='new'?'y':g==='fail'?'r':s==='ready'?'b':''}">${g?stageSay(m):s==='wait'?'노트 없음':s==='off'?'복습 안 함':s==='new'?'새 노트':nx<=day()?'오늘 복습':when(nx)}</span></button></li>`}).join('')||`<li class="empty">${f?'찾는 자료가 없어요.':'아직 담은 자료가 없어요.'}</li>`}
 const NAV=[['learn','자료','book'],['today','오늘','home'],['add','','plus'],['workout','운동','gym'],['memo','메모','memo']];
 let cur='';
 const view=()=>{const h=location.hash.slice(1);return !V[h]||(h==='note'&&S&&!S.notes[S.rev?.m])||(h==='drill'&&S&&!S.qz)?'today':h};
@@ -201,15 +202,15 @@ const open=h=>{sheet.innerHTML=h;if(!sheet.open)sheet.showModal();sheet.scrollTo
 const head=t=>`<div class="row sp"><h2>${t}</h2><button class="ic" data-a="close" aria-label="닫기">${ic('x')}</button></div>`;
 
 const KIND=[['yt','유튜브'],['pic','책'],['txt','메모']];
-const {picks,camera,sendScan,shootScan,pickScan,dropScan,showScans,scanBox,scanWait,scanCard,scanS}=makeScan({S:()=>S,store:()=>store,$,sheet,esc,toast,save,addSheet});
+const {picks,camera,sendScan,shootScan,pickScan,dropScan,showScans,scanBox,scanCard,free,fill,drop,binPics,sweep,sent,unsend,rescan,memoSay,memoPics,memoBox,thumbs}=makeScan({S:()=>S,store:()=>store,$,sheet,esc,toast,save,addSheet});
 let photos=[],sending=false;
 const addPhotos=l=>{const a=[...l].slice(0,Intake.MAX-photos.length);for(const b of a)photos.push({b,u:URL.createObjectURL(b)});addSheet('pic');if(a.length<l.length)toast(`${Intake.MAX}장까지만 담을 수 있어 나머지 사진은 뺐어요`)};
-function waitBox(m){const s=stage(m),p=t=>`<p style="margin-top:14px">${t}</p>`,b=(a,t)=>`<div class="acts"><button class="btn y" data-a="${a}" data-v="${esc(m.id)}">${t}</button></div>`;
+function waitBox(m){const s=stage(m),p=t=>`${m.pages&&['wait','read'].includes(s)?thumbs(m.pages.slice(0,5)):''}<p style="margin-top:14px">${t}</p>`,b=(a,t)=>`<div class="acts"><button class="btn y" data-a="${a}" data-v="${esc(m.id)}">${t}</button></div>`;
  return !s?p('요약노트는 아직 없어요.')+(m.k==='yt'&&!m.vid||m.k==='pic'&&!m.pages||m.k==='txt'&&!m.text?'':b('ask','노트 만들기'))
  :s==='check'?p('사진에서 글을 읽었어요. 틀린 글자가 없는지 한 번 봐 주세요.')+b('check','읽은 글 확인')
  :s==='fail'?p(esc(S.jobs[m.id].why||'노트를 만들지 못했어요.'))+b('ask','다시 시도')
  :s==='wait'&&S.jobs[m.id]?.why?p(esc(S.jobs[m.id].why))
- :p({wait:'집 PC가 켜져 있으면 곧 시작해요. 꺼져 있으면 다음에 켰을 때 만듭니다.',read:m.k==='yt'?'자막을 뽑고 있어요.':'글을 읽고 있어요.',write:'요약노트를 쓰고 있어요. 몇 분 걸립니다.'}[s])}
+ :p({wait:stageSay(m)+'이에요. 집 PC가 켜지면 이어서 만들어요. 앱은 닫아도 됩니다.',read:(m.k==='yt'?'자막을':'글자를')+' 읽는 중이에요.',write:'요약노트를 쓰는 중이에요. 몇 분 걸려요.'}[s])}
 function addSheet(k){const d=S.draft;
  open(`${head('담기')}<div class="chips">${KIND.map(x=>`<button data-a="add" data-v="${x[0]}" aria-pressed="${k===x[0]}">${x[1]}</button>`).join('')}</div><form data-f="add" data-k="${k}">
  ${k==='yt'?`<label class="f" for="url">영상 링크<input id="url" inputmode="url" placeholder="https://youtu.be/..." value="${esc(d.url)}"></label><p class="s" style="margin-top:6px">집 PC가 자막을 뽑아 요약노트를 만듭니다. 유튜브의 공유 버튼에서 오늘치를 골라도 담겨요.</p>`
@@ -256,11 +257,14 @@ const ACT={
   open(`${head(esc(m.t))}<p class="s">${esc(m.w)}</p>${m.note?`<p class="ctx">${esc(m.note)}</p>`:''}${url?`<a class="lk" href="${esc(url)}" target="_blank" rel="noopener">영상 열기</a>`:''}
   ${s==='wait'||stage(m)?waitBox(m):s==='off'?'<p style="margin-top:14px">복습에 나오지 않는 자료예요.</p>':s==='ready'?`<p style="margin-top:14px">다음 복습 ${when(S.rv[v].due)}</p>`:''}
   <div class="acts">${s==='new'||s==='ready'?`<button class="btn" data-a="note" data-v="${v}">노트 보기</button>`:''}${s==='new'&&m.ask&&!stage(m)?`<button class="btn q" data-a="redo" data-v="${esc(v)}">고쳐서 다시 만들기</button>`:''}<button class="btn q" data-a="delmat" data-v="${v}" style="color:var(--red)">자료 삭제</button></div>`)},
- delmat(v){sheet.close();withUndo('자료를 삭제했어요',()=>{S.mats=S.mats.filter(m=>m.id!==v);if(seed(v))S.gone=[...S.gone,v];if(S.rev?.m===v)S.rev=null;if(S.qz?.l.some(c=>c.m===v))S.qz=null})},
+ delmat(v){sheet.close();withUndo('자료를 삭제했어요',()=>{const m=S.mats.find(m=>m.id===v);if(m?.pages)binPics(m.pages);S.mats=S.mats.filter(m=>m.id!==v);if(seed(v))S.gone=[...S.gone,v];if(S.rev?.m===v)S.rev=null;if(S.qz?.l.some(c=>c.m===v))S.qz=null})},
  add(k){addSheet(k);if(k==='txt')showScans()},
- unscan(v){const x=S.scans.find(y=>y.id===v);if(x)dropScan(x);render();showScans()},
+ unscan(v){if(!v){unsend();return showScans()}const x=S.scans.find(y=>y.id===v);if(x)dropScan(x);render();showScans()},
  scanup(){sendScan()},
- ask(v){const m=S.mats.find(x=>x.id===v);m.ask=(m.ask||0)+1;sheet.close();render();toast('집 PC에 맡겼어요')},
+ async ask(v){let m=S.mats.find(x=>x.id===v);
+  // 책 사진의 주소는 30일짜리라 다시 맡길 때 새로 받는다
+  if(m.pages&&!m.read){try{const l=await store.signPages(m.pages.map(p=>p.p));m=S.mats.find(x=>x.id===v);if(!m)return;m.pages=l}catch{return toast('연결을 확인하고 다시 눌러 주세요')}}
+  m.ask=(m.ask||0)+1;sheet.close();render();toast('집 PC에 맡겼어요')},
  check(v){const m=S.mats.find(x=>x.id===v),j=S.jobs[v];if(!m||!j?.pages)return;
   open(`${head('읽은 글 확인')}<p class="s">사진과 비교해서 틀린 글자만 고쳐 주세요. 이 글이 노트의 근거가 됩니다.</p><form data-f="check" data-k="${esc(v)}">${j.pages.map((t,i)=>`<section class="sec"><a href="${esc(m.pages[i]?.u)}" target="_blank" rel="noopener"><img class="page" src="${esc(m.pages[i]?.u)}" alt="${i+1}번째 사진"></a><label class="f" for="pg${i}">${i+1}번째 사진의 글<textarea id="pg${i}" rows="12" maxlength="20000">${esc(t)}</textarea></label></section>`).join('')}<div class="acts"><button class="btn y">이 글로 노트 만들기</button></div></form>`)},
  shoot(to){
@@ -282,9 +286,9 @@ const ACT={
  opt(v){const[k,x]=v.split(',');if(k==='week')S.set.week=x;else{const a=S.set[k];S.set[k]=a.includes(x)?a.filter(y=>y!==x):[...a,x]}render();ACT.plan()},
  done(v){const m=S.memos.find(x=>x.id===v);sheet.open&&sheet.close();if(m.done){delete m.done;render()}else withUndo('완료로 옮겼어요',()=>{m.done=Date.now()})},
  memo(v){const m=S.memos.find(x=>x.id===v),mat=m.mat&&S.mats.find(x=>x.id===m.mat),n=memoDue(m);
-  open(`${head('메모')}<p class="s">${ago(m)}${m.done||!m.at?'':` · ${n<=day()?'곧':when(n)} 오늘 화면에 다시 나와요`}</p>${m.x?`<div class="ctx pre">${Mark.html(m.x,m.h)}</div><button class="lk" data-a="hl" data-v="${v}">${Mark.ok(m.x,m.h).length?'하이라이트 고치기':'하이라이트하기'}</button>`:''}${m.t?`<p class="pre" style="margin-top:14px">${esc(m.t)}</p>`:''}${(m.add||[]).map(addLi).join('')}
+  open(`${head('메모')}<p class="s" data-memo="${v}">${ago(m)}${m.done||!m.at?'':` · ${n<=day()?'곧':when(n)} 오늘 화면에 다시 나와요`}</p>${m.x?`<div class="ctx pre">${Mark.html(m.x,m.h)}</div><button class="lk" data-a="hl" data-v="${v}">${Mark.ok(m.x,m.h).length?'하이라이트 고치기':'하이라이트하기'}</button>`:''}${memoBox(m)}${m.t?`<p class="pre" style="margin-top:14px">${esc(m.t)}</p>`:''}${(m.add||[]).map(addLi).join('')}
   <form data-f="say" data-k="${v}"><label class="f" for="say">한마디 더<textarea id="say" maxlength="2000"></textarea></label><div class="acts"><button class="btn">덧붙이기</button></div></form>
-  <div class="two" style="margin-top:8px"><button class="btn q" data-a="done" data-v="${v}">${m.done?'완료 취소':'완료'}</button><button class="btn q" data-a="editmemo" data-v="${v}">고치기</button>${mat?`<button class="btn q" data-a="mat" data-v="${esc(mat.id)}">자료 보기</button>`:m.x?`<button class="btn q" data-a="tomat" data-v="${v}">노트로 만들기</button>`:''}<button class="btn q" data-a="delmemo" data-v="${v}" style="color:var(--red)">삭제</button></div>`)},
+  <div class="two" style="margin-top:8px"><button class="btn q" data-a="done" data-v="${v}">${m.done?'완료 취소':'완료'}</button><button class="btn q" data-a="editmemo" data-v="${v}">고치기</button>${mat?`<button class="btn q" data-a="mat" data-v="${esc(mat.id)}">자료 보기</button>`:m.x&&!m.sc?`<button class="btn q" data-a="tomat" data-v="${v}">노트로 만들기</button>`:''}<button class="btn q" data-a="delmemo" data-v="${v}" style="color:var(--red)">삭제</button></div>`)},
  say(v){ACT.memo(v);$('#say').focus()},
  editmemo(v){const m=S.memos.find(x=>x.id===v);
   open(`${head('메모 고치기')}<form data-f="edit" data-k="${v}"><label class="f" for="ex">글<textarea id="ex" rows="6" maxlength="50000">${esc(m.x)}</textarea></label><label class="f" for="et">내 생각<textarea id="et" maxlength="5000">${esc(m.t)}</textarea></label>${(m.add||[]).map((a,i)=>`<label class="f" for="ea${i}">덧붙인 말 <span class="s">${+a.d.slice(5,7)}월 ${+a.d.slice(8)}일, 비우면 지워져요</span><textarea id="ea${i}" maxlength="2000">${esc(a.t)}</textarea></label>`).join('')}<div class="acts"><button class="btn">저장</button></div></form>`)},
@@ -297,8 +301,10 @@ const ACT={
   else{const[a,b]=[hi.from,i].sort((p,q)=>p-q);m.h=Mark.add(m.x,h,[a,b+len(b)]);hi.from=null}
   drawHi(m);render()},
  // 메모는 그대로 두고 글만 자료로 보낸다. 하이라이트는 노트에 꼭 넣을 것으로 함께 보내고, 내 생각은 외울 근거가 아니라서 넘기지 않는다
- tomat(v){sheet.close();withUndo('집 PC가 노트를 만듭니다. 자료에서 볼 수 있어요',()=>{const m=S.memos.find(x=>x.id===v),id='n'+Date.now();newMat({id,k:'txt',body:m.x,note:Mark.texts(m.x,m.h).join('\n').slice(0,20000)||undefined});m.mat=id})},
- delmemo(v){sheet.close();withUndo('메모를 삭제했어요',()=>{S.memos=S.memos.filter(m=>m.id!==v)})},
+ tomat(v){sheet.close();withUndo('자료에 담았어요. 노트는 집 PC가 켜지면 만들어요',()=>{const m=S.memos.find(x=>x.id===v),id='n'+Date.now();newMat({id,k:'txt',body:m.x,note:Mark.texts(m.x,m.h).join('\n').slice(0,20000)||undefined});m.mat=id})},
+ delmemo(v){sheet.close();withUndo('메모를 삭제했어요',()=>{const m=S.memos.find(m=>m.id===v);if(m?.sc)drop(m.sc);S.memos=S.memos.filter(m=>m.id!==v)})},
+ async rescan(v){try{await rescan(S.memos.find(m=>m.id===v));sheet.close();render();toast('다시 맡겼어요')}catch{toast('연결을 확인하고 다시 눌러 주세요')}},
+ nopic(v){const m=S.memos.find(m=>m.id===v);if(!m.x&&!m.t)return ACT.delmemo(v);sheet.close();withUndo('사진을 뺐어요',()=>{drop(m.sc||[]);delete m.sc})},
  settings(){const f=(k,t)=>`<label class="f" for="s-${k}">${t}<input type="time" id="s-${k}" data-set="${k}" value="${esc(S.set[k])}"></label>`;
   open(`${head('설정')}<div class="card row" style="margin-top:14px"><div class="g"><h3>내 기록</h3><p class="s">GitHub 계정 ${esc(store?.account())}로 로그인되어 있고, 본인만 볼 수 있어요.</p><span data-link class="link"></span></div><button class="lk" data-a="resave">다시 저장</button></div><h3 style="margin-top:22px">알림 시간</h3>${f('am','아침, 오늘 할 것')}${f('pm','저녁, 남은 것이 있을 때만')}<p class="s" style="margin-top:14px">시간만 저장되고, 실제 알림은 뒤 단계에서 연결합니다.</p><div class="acts"><button class="btn" data-a="close">저장</button><button class="btn q" data-a="logout">로그아웃</button></div>`)},
  async login(){if(!await store?.login())toast('로그인 화면을 열지 못했어요. 다시 눌러 주세요')},
@@ -324,16 +330,21 @@ async function takeShared(){const x=await Intake.shared().catch(()=>null);if(!x|
  if(x.files.length)return addPhotos(x.files);
  if(!vid){if(x.text){S.draft.body=x.text;addSheet('txt')}return}
  go('learn');if(S.mats.some(m=>m.vid===vid))return toast('이미 담은 영상이에요');
- withUndo('담았어요. 집 PC가 노트를 만듭니다',()=>newMat({id:'n'+Date.now(),k:'yt',note:'',vid}))}
+ withUndo('담았어요. 자막은 집 PC가 켜지면 읽어요',()=>newMat({id:'n'+Date.now(),k:'yt',note:'',vid}))}
 const SUBMIT={
  quick(){const t=$('#quick').value.trim();if(!t)return;S.memos.unshift({id:'n'+Date.now(),at:Date.now(),t});S.draft.quick='';render();$('#quick').focus()},
  say(k){const t=$('#say').value.trim(),m=S.memos.find(x=>x.id===k);if(!t)return toast('덧붙일 말을 적어 주세요');if(!m)return toast('이미 지워진 메모예요');(m.add||=[]).push({d:day(),t});sheet.close();render();toast('덧붙였어요')},
- edit(k){const x=$('#ex').value.trim(),t=$('#et').value.trim(),m=S.memos.find(x=>x.id===k);if(!x&&!t)return toast('글이나 생각을 적어 주세요');if(!m)return toast('이미 지워진 메모예요');
+ edit(k){const x=$('#ex').value.trim(),t=$('#et').value.trim(),m=S.memos.find(x=>x.id===k);if(!x&&!t&&!m?.sc)return toast('글이나 생각을 적어 주세요');if(!m)return toast('이미 지워진 메모예요');
   if(m.h)m.h=Mark.move(m.x||'',x,m.h);m.x=x||undefined;m.t=t;if(m.add)m.add=m.add.map((a,i)=>({...a,t:$('#ea'+i)?$('#ea'+i).value.trim():a.t})).filter(a=>a.t);sheet.close();render()},
  async add(k){const g=i=>($('#'+i)?.value||'').trim();
-  if(k==='txt'){if(scanWait())return toast('아직 찍은 글을 읽는 중이에요. 닫아 두었다가 이어서 담아도 됩니다');if(!g('body')&&!g('cm'))return toast('글이나 생각을 적어 주세요');const id='n'+Date.now(),shot=S.draft.shot&&g('body');S.memos.unshift({id,at:Date.now(),x:g('body')||undefined,t:g('cm')});
-   // 찍은 글이면 바로 하이라이트를 고르게 한다. 그냥 닫아도 메모는 담겨 있다
-   if(shot){S.draft={};go('memo');ACT.hl(id);return toast('담았어요')}}
+  if(k==='txt'){if(sending)return;sending=true;const b=$('#sheet .acts .btn'),was=b.textContent;b.disabled=true;b.textContent='담는 중';const ok=await sent();sending=false;if(b.isConnected){b.disabled=false;b.textContent=was}
+   if(!S)return;if(!ok){if(!$('#scans')||!sheet.open)addSheet('txt');return toast('사진을 올리지 못했어요. 다시 올리거나 사진을 빼 주세요')}
+   // 읽기를 기다리지 않고 바로 담는다. 못 읽은 사진은 메모에 딸려 가고 글은 나중에 채운다
+   const x=(S.draft.body||'').trim(),t=(S.draft.cm||'').trim(),sc=free().map(y=>y.id),id='n'+Date.now(),shot=S.draft.shot&&x;if(!x&&!t&&!sc.length)return toast('글, 사진, 생각 가운데 하나는 넣어 주세요');
+   S.memos.unshift({id,at:Date.now(),x:x||undefined,t,sc:sc.length?sc:undefined});fill();
+   // 글이 다 들어온 메모면 바로 하이라이트를 고르게 한다. 그냥 닫아도 메모는 담겨 있다
+   if(shot&&!sc.length){S.draft={};go('memo');ACT.hl(id);return toast('담았어요')}
+   S.draft={};sheet.close();go('memo');return toast(sc.length?'담았어요. 글은 집 PC가 읽는 대로 채워져요':'담았어요')}
   else{if(sending)return;const vid=Intake.vid(g('url')),id='n'+Date.now();let pages;
    if(k==='yt'&&!vid)return toast('유튜브 영상 링크를 넣어 주세요');if(k==='pic'&&!photos.length)return toast('사진을 골라 주세요');
    if(k==='yt'&&S.mats.some(m=>m.vid===vid))return toast('이미 담은 영상이에요');
@@ -342,7 +353,7 @@ const SUBMIT={
     try{pages=await store.putPages(id,photos.map((p,i)=>()=>{const b=$('#sheet .acts .btn');if(b)b.textContent=`사진 올리는 중 ${i+1}/${photos.length}`;return p.small?p.b:Intake.shrink(p.b)}))}catch{sending=false;addSheet('pic');return toast('사진을 올리지 못했어요. 연결을 확인하고 다시 눌러 주세요')}
     sending=false;photos.forEach(p=>URL.revokeObjectURL(p.u));photos=[]}
    newMat({id,k,t,note,vid,pages})}
-  S.draft={};sheet.close();go(k==='txt'?'memo':'learn');toast('담았어요')},
+  S.draft={};sheet.close();go('learn');toast(`담았어요. ${k==='yt'?'자막은':'글자는'} 집 PC가 켜지면 읽어요`)},
  check(v){const m=S.mats.find(x=>x.id===v),l=S.jobs[v].pages.map((_,i)=>$('#pg'+i).value.trim());if(!l.some(Boolean))return toast('글이 비어 있어요');
   m.read=l;m.ask++;sheet.close();render();toast('집 PC에 맡겼어요')},
  redo(v){const m=S.mats.find(x=>x.id===v),t=$('#more').value.trim();if(!t)return toast('고칠 점을 적어 주세요');m.more=[...(m.more||[]),t].slice(-5);m.ask++;sheet.close();render();toast('집 PC에 맡겼어요')}
@@ -356,8 +367,8 @@ sheet.addEventListener('close',()=>document.body.append(toastEl));
 addEventListener('hashchange',()=>{sheet.open&&sheet.close();render()});
 render();
 Store.connect({merge,
- onData(rows){if(!rows){S=null;cur='';sheet.open&&sheet.close();return}const k=keep(),first=!S;const had=S?.scans.filter(x=>scanS(x)==='wait').map(x=>x.id)||[];S={...fromRows(rows),...k};if(first){cur='';setTimeout(takeShared)}render();
-  if($('#scans'))showScans();else if(S.scans.some(x=>had.includes(x.id)&&scanS(x)==='ok'))toast('찍은 글을 다 읽었어요. 메모에서 이어서 담아 주세요')},
+ onData(rows){if(!rows){S=null;cur='';sheet.open&&sheet.close();return}const k=keep(),first=!S;S={...fromRows(rows),...k};if(first){cur='';setTimeout(takeShared)}const full=fill();render();sweep();showScans();
+  if(full.length){const v=sheet.open&&$('[data-memo]')?.dataset.memo;if(full.includes(v)&&!$('#say').value)ACT.memo(v);toast('찍은 글을 메모에 채웠어요')}},
  onState(l){const was=link.s;link=l;showLink();if(!S)render();else if(l.s==='error'&&was!=='error')toast('저장하지 못했어요. 연결을 확인해 주세요')}
 }).then(s=>{store=s;save()});
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});

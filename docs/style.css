@@ -138,3 +138,4 @@ a.lk{display:inline-flex;align-items:center;min-height:44px;text-decoration:none
 #cam .bar2 .shut{width:74px;height:74px;border-radius:50%;background:#fff;border:5px solid #000;box-shadow:0 0 0 3px #fff}#cam .shut:disabled{opacity:.4}
 #cam [hidden]{display:none}
 .scan{margin-top:10px;padding:4px 14px;min-height:52px;border-radius:12px;background:var(--soft);font-size:15px}
+.thumbs{display:flex;gap:6px;margin-block:6px}.thumbs img{width:44px;height:58px;object-fit:cover;border-radius:8px;background:var(--soft)}
