@@ -111,7 +111,7 @@ today(){
  :`<div class="big">${any?'오늘 복습을 마쳤어요':'오늘은 복습이 없어요'}</div><p>${any?[solved()&&`노트 ${solved()}장을 복습했어요.`,drilled()&&`오답 ${drilled()}개를 풀었어요.`].filter(Boolean).join(' ')+' ':'새 노트를 한 번 읽으면 다음 날부터 나옵니다. '}${isBusy()&&due().length?`나머지 ${due().length}장은 내일로 넘어갑니다.`:''}</p>`}
  ${(go||n)&&wn?`<div style="margin-top:8px">${wb('q')}</div>`:''}<button class="sw" role="switch" aria-checked="${isBusy()}" data-a="busy"><i></i><span>바쁜 날 <small>복습 1장, 운동 10분</small></span></button></div></div>
  <div class="w">${nw.map(m=>`<section class="sec row"><div class="g"><h2>${esc(m.t)}</h2><p class="s">${esc(m.w)}</p></div><button class="lk" data-a="note" data-v="${m.id}">읽어 보기</button></section>`).join('')}
- <section class="sec row"><div class="g"><h2>${woName()}</h2><p class="s">${W().feel?'기록을 마쳤어요.':a?`${b}세트 중 ${a}세트 완료`:(restDay()?'오늘은 쉬는 날이에요. 하고 싶으면 해도 됩니다.':woItems().map(x=>esc(x.n)).join(', '))}</p></div><button class="lk" data-a="go" data-v="workout">${W().feel?'기록 보기':a?'이어서':'운동하기'}</button></section>
+ <section class="sec row wo"><div class="g"><h2>${woName()}</h2><p class="s">${W().feel?'기록을 마쳤어요.':a?`${b}세트 중 ${a}세트 완료`:(restDay()?'오늘은 쉬는 날이에요. 하고 싶으면 해도 됩니다.':woItems().map(x=>esc(x.n)).join(', '))}</p></div><button class="lk" data-a="go" data-v="workout">${W().feel?'기록 보기':a?'이어서':'운동하기'}</button></section>
  <section class="sec"><h2>오늘 할 일</h2>${td.length?`<ul>${td.map(memoLi).join('')}</ul>`:'<p class="empty">오늘이 기한인 일이 없어요.</p>'}</section>
  <p class="s" style="padding-bottom:20px"><span data-link class="link"></span></p></div>`},
 learn(){return `<div class="w"><div class="top"><h1>배운 것</h1><button class="lk" data-a="add" data-v="yt">자료 담기</button></div>
