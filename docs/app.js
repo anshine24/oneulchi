@@ -176,7 +176,7 @@ function matList(){
  const f=(S.draft.find||'').trim(),l=S.mats.filter(m=>m.t.includes(f));
  return l.map(m=>{const s=stat(m),g=stage(m),nx=S.rv[m.id]?.due;
  return `<li><button class="row" data-a="mat" data-v="${m.id}"><span class="ic" style="background:var(--soft)">${ic(m.k)}</span><span class="g"><h3>${esc(m.t)}</h3><small>${esc(m.w)}</small></span><span class="tag ${g==='check'||s==='new'?'y':g==='fail'?'r':s==='ready'?'b':''}">${g?STAGE[g]:s==='wait'?'노트 없음':s==='off'?'복습 안 함':s==='new'?'새 노트':nx<=day()?'오늘 복습':when(nx)}</span></button></li>`}).join('')||`<li class="empty">${f?'찾는 자료가 없어요.':'아직 담은 자료가 없어요.'}</li>`}
-const NAV=[['learn','자료','book'],['workout','운동','gym'],['today','오늘','home'],['memo','메모','memo'],['add','','plus']];
+const NAV=[['add','','plus'],['workout','운동','gym'],['today','오늘','home'],['learn','자료','book'],['memo','메모','memo']];
 let cur='';
 const view=()=>{const h=location.hash.slice(1);return !V[h]||(h==='note'&&S&&!S.notes[S.rev?.m])||(h==='drill'&&S&&!S.qz)?'today':h};
 const wall=()=>`<div class="w"><div class="top"><h1>오늘치</h1></div>${link.s==='login'?'<p>로그인하면 기록이 저장되고, 휴대폰과 PC에서 이어서 볼 수 있어요.</p><div class="acts"><button class="btn y" data-a="login">GitHub로 로그인</button></div>':link.s==='off'?'<p>기록을 저장할 수 없는 화면이에요. 앱 설정이 아직 끝나지 않았습니다.</p>':link.s==='slow'?'<p>저장소에 아직 닿지 않아요. 인터넷 연결을 확인해 주세요. 연결되면 바로 이어집니다.</p>':'<p class="s">기록을 불러오는 중이에요.</p>'}</div>`;
