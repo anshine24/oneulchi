@@ -368,7 +368,7 @@ addEventListener('hashchange',()=>{sheet.open&&sheet.close();render()});
 render();
 Store.connect({merge,
  onData(rows){if(!rows){S=null;cur='';sheet.open&&sheet.close();return}const k=keep(),first=!S;S={...fromRows(rows),...k};if(first){cur='';setTimeout(takeShared)}const full=fill();render();sweep();showScans();
-  if(full.length){const v=sheet.open&&$('[data-memo]')?.dataset.memo;if(full.includes(v)&&!$('#say').value)ACT.memo(v);toast('찍은 글을 메모에 채웠어요')}},
+  if(full.length){const v=sheet.open&&$('[data-memo]')?.dataset.memo;if(full.includes(v)&&!$('#say').value)ACT.memo(v);toast(full.rough?'다듬지 못해 읽은 글을 그대로 메모에 채웠어요':'찍은 글을 메모에 채웠어요')}},
  onState(l){const was=link.s;link=l;showLink();if(!S)render();else if(l.s==='error'&&was!=='error')toast('저장하지 못했어요. 연결을 확인해 주세요')}
 }).then(s=>{store=s;save()});
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});

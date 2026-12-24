@@ -1,6 +1,6 @@
 // GitHub Pages는 파일을 10분 동안 다시 묻지 않게 하므로, 늘 서버에 새 파일이 있는지 물어본다(no-cache)
 // 앱 화면 파일만 보관한다. 늘 새 파일을 먼저 받고, 인터넷이 없을 때만 보관본을 쓴다. 기록 요청은 건드리지 않는다
-const C='oneulchi-21',SHARE='oneulchi-share',F=['./','style.css','config.js','supabase.js','data.js','note.js','store.js','intake.js','camera.js','scan.js','mark.js','app.js','manifest.webmanifest','icon-192.png'];
+const C='oneulchi-22',SHARE='oneulchi-share',F=['./','style.css','config.js','supabase.js','data.js','note.js','store.js','intake.js','camera.js','scan.js','mark.js','app.js','manifest.webmanifest','icon-192.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(F.map(f=>new Request(f,{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C&&x!==SHARE).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 // 새로고침 때 브라우저가 메모리에 남은 이전 파일을 바로 쓰지 않도록 보관 시간을 지워서 넘긴다

@@ -31,7 +31,7 @@ const drop=ids=>{for(const x of S().scans.filter(x=>ids.includes(x.id)))dropScan
 function fill(){const done=[];
  for(const m of S().memos){if(!m.sc)continue;
   while(m.sc.length){const j=S().jobs[m.sc[0]],x=S().scans.find(x=>x.id===m.sc[0]);if(j?.s!=='check'||x&&j.n!==x.ask)break;
-   const t=j.pages.map(p=>p.trim()).filter(Boolean).join('\n\n');m.x=m.x?m.x+'\n\n'+t:t;drop([m.sc[0]]);m.sc=m.sc.slice(1);if(!done.includes(m.id))done.push(m.id)}
+   const t=j.pages.map(p=>p.trim()).filter(Boolean).join('\n\n');m.x=m.x?m.x+'\n\n'+t:t;drop([m.sc[0]]);m.sc=m.sc.slice(1);if(j.rough)done.rough=true;if(!done.includes(m.id))done.push(m.id)}
   if(!m.sc.length)delete m.sc}
  return done}
 const memoScans=m=>(m.sc||[]).map(id=>S().scans.find(x=>x.id===id)).filter(Boolean);
