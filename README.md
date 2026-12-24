@@ -10,3 +10,12 @@
 
 이 저장소에는 코드만 둡니다. 메모, 운동 기록, 자료, 노트는 Supabase에 있고 로그인한 본인만 볼 수 있습니다.
 `docs/config.js`에는 공개용 키(`sb_publishable_…`)만 넣습니다. `sb_secret_…` 키는 넣지 않습니다.
+
+## 자동 요약노트 (`pc/`)
+
+앱에 담은 유튜브 영상, 책 사진, 글을 집 PC의 `pc/worker.py`가 가져가 요약노트를 써서 돌려줍니다.
+
+- 자막은 youtube-transcript-api로 받고, 자막이 없으면 yt-dlp와 Whisper로 받아씁니다. 책 사진은 PaddleOCR(`ocr.py`)로 읽고, 앱에서 사람이 고친 글을 씁니다.
+- 노트는 Claude Code(`claude -p`)가 도구 없이 씁니다. 기준은 `prompt.md`, 검사는 `notes.py`에 있습니다. 근거 문장이 원문에 없는 항목은 버립니다.
+- PC는 로그인하지 않고 전용 열쇠(`key.txt`, 올리지 않음)로 `supabase/002_pc.sql`의 함수 두 개만 부릅니다. 저장소에는 열쇠의 해시만 있습니다.
+- 진행 상태는 `job:<자료 id>`, 노트는 `note:<자료 id>` 줄에 쓰고 앱은 읽기만 합니다.

@@ -1,0 +1,170 @@
+"""Claude가 쓴 초안을 검사하고 앱의 노트 형식(docs/note.js)으로 바꾼다."""
+import json, re, unicodedata
+
+S = {"type": "string"}
+ITEM = {"type": "object", "additionalProperties": False, "required": ["q"], "properties": {
+    "n": S, "p": S, "s": S, "a": S, "b": S, "c": S, "q": {"type": "string", "description": "근거가 되는 자료 원문. 글자 그대로"}}}
+SCHEMA = {"type": "object", "additionalProperties": False, "required": ["goal", "sub", "blocks"], "properties": {
+    "goal": {"type": "string", "description": "이 자료로 무엇을 할 수 있게 되려는지 한 줄"},
+    "sub": S,
+    "blocks": {"type": "array", "minItems": 1, "maxItems": 12, "items": {"type": "object", "additionalProperties": False, "required": ["type", "t"], "properties": {
+        "type": {"enum": ["steps", "pairs", "table", "text", "fold", "pick"]}, "t": S,
+        "items": {"type": "array", "items": ITEM},
+        "head": {"type": "array", "items": S, "minItems": 3, "maxItems": 3},
+        "groups": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["t", "items"], "properties": {"t": S, "items": {"type": "array", "items": ITEM}}}},
+        "tone": {"enum": ["fix", "here"]},
+        "choices": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["t", "step"], "properties": {"t": S, "step": {"type": "integer", "description": "steps 항목 번호, 1부터"}}}}}}}}}
+FIELDS = {"steps": "nps", "pairs": "np", "table": "nabc", "text": "p", "fold": "p"}
+NEED = {"steps": "np", "pairs": "np", "table": "nab", "text": "p", "fold": "p"}
+# 빈칸을 둘 수 있는 곳
+BLANK = {"steps": "ps", "pairs": "p", "table": "nabc", "text": "p", "fold": ""}
+RE = re.compile(r"\{(.+?)\}|\[(.+?)\]")
+IDS = "abcdefghjklmnop"  # i는 앱이 맨 위 한 줄에 쓴다
+
+
+def norm(s):
+    """띄어쓰기와 문장부호는 무시하고 견준다. 글자 인식과 자막이 자주 빠뜨리기 때문이다."""
+    return "".join(c for c in unicodedata.normalize("NFKC", str(s)).lower() if c.isalnum())
+
+
+def label(src, at):
+    return f"[{at // 60}:{at % 60:02d}] " if src["unit"] == "sec" else ""
+
+
+def listing(src):
+    """Claude에게 보여 줄 자료. 영상은 20초쯤씩 묶고, 책은 쪽마다 나눈다."""
+    out, last = [], None
+    for at, t in src["lines"]:
+        t = " ".join(t.split())
+        if src["unit"] == "sec" and last is not None and at - last < 20:
+            out[-1] += " " + t
+            continue
+        if src["unit"] == "page" and at != last:
+            out.append(f"--- {at}번째 사진 ---")
+        out.append(label(src, at) + t)
+        last = at
+    return "\n".join(out)
+
+
+class Finder:
+    def __init__(self, src):
+        self.text, self.at = "", []
+        for at, t in src["lines"]:
+            self.at.append((len(self.text), at))
+            self.text += norm(t)
+
+    def __call__(self, q):
+        q = norm(re.sub(r"\[\d+:\d\d\]", " ", str(q)))
+        i = self.text.find(q) if len(q) >= 6 else -1
+        return None if i < 0 else max((a for a in self.at if a[0] <= i))[1]
+
+
+def build(raw, src):
+    """(노트, 고칠 점 목록). 근거를 찾지 못한 항목은 노트에서 빠진다. 쓸 수 없으면 노트는 None."""
+    find, bad, out, evid, lost, total = Finder(src), [], [], {}, 0, 0
+    clean = lambda s: " ".join(str(s or "").replace("<", "〈").replace(">", "〉").split())
+    if RE.search(raw["sub"]):
+        bad.append("sub에는 빈칸을 두지 않습니다.")
+    steps = None  # pick이 가리킬 첫 steps의 (예전 번호 → 새 번호)
+
+    def items(b, where, l):
+        nonlocal lost, total
+        kept = []
+        for n, x in enumerate(l or []):
+            here = f"{where} {n + 1}번째 항목"
+            total += 1
+            v = {k: clean(x.get(k)) for k in FIELDS[b["type"]]}
+            if any(not v[k] for k in NEED[b["type"]]):
+                bad.append(f"{here}: {', '.join(NEED[b['type']])} 칸을 모두 채우세요.")
+                lost += 1
+                continue
+            for k, t in v.items():
+                left = RE.sub("", t)
+                if re.search(r"[{}\[\]]", left):
+                    bad.append(f"{here}: 빈칸 괄호의 짝이 맞지 않습니다: {t}")
+                    t = re.sub(r"[{}\[\]]", "", t)
+                elif k not in BLANK[b["type"]] and RE.search(t):
+                    bad.append(f"{here}: {k} 칸에는 빈칸을 두지 않습니다.")
+                    t = re.sub(r"[{}\[\]]", "", t)
+                v[k] = t
+            at = find(x["q"])
+            if at is None:
+                bad.append(f"{here}: q를 자료에서 찾지 못했습니다. 이어진 한 부분을 글자 그대로 옮기세요: {x['q'][:80]}")
+                lost += 1
+                continue
+            kept.append((n, v, at, x["q"]))
+        return kept
+
+    for b in raw["blocks"]:
+        ty, bid = b["type"], IDS[len(out)]
+        where = f"'{b['t']}'"
+        sec = lambda at: {"sec": at} if src["unit"] == "sec" else {}
+        if ty == "pick":
+            out.append(b)
+            continue
+        if ty == "table":
+            if len(b.get("head") or []) != 3 or not b.get("groups"):
+                bad.append(f"{where}: table에는 head 세 칸과 groups가 필요합니다.")
+                continue
+            g = []
+            for j, x in enumerate(b["groups"]):
+                k = items(b, f"{where} {x['t']}", x["items"])
+                if k:
+                    for i, (_, _, at, q) in enumerate(k):
+                        evid[f"{bid}{len(g)}_{i}"] = [at, q]
+                    g.append({"t": clean(x["t"]), "l": [{**{a: c for a, c in v.items() if c}, **sec(at)} for _, v, at, _ in k]})
+            if g:
+                out.append({"type": ty, "id": bid, "t": clean(b["t"]), "head": [clean(h) for h in b["head"]], "g": g})
+            continue
+        k = items(b, where, b.get("items"))
+        if not k:
+            continue
+        for i, (_, _, at, q) in enumerate(k):
+            evid[f"{bid}{i}"] = [at, q]
+        o = {"type": ty, "id": bid, "t": clean(b["t"])}
+        if ty == "steps":
+            o["l"] = [{**v, **sec(at)} for _, v, at, _ in k]
+            steps = steps or {n + 1: i for i, (n, *_) in enumerate(k)}
+        elif ty == "pairs":
+            o["l"] = [[v["n"], v["p"]] for _, v, _, _ in k]
+        else:
+            o["l"] = [v["p"] for _, v, _, _ in k]
+            if ty == "text":
+                o.update(sec(k[0][2]))
+            else:
+                del o["id"]
+        out.append(o)
+    final = []
+    for o in out:
+        if o["type"] == "pick":
+            l = [[clean(c["t"]), steps[c["step"]]] for c in o.get("choices") or [] if steps and c["step"] in steps]
+            if len(l) < 2 or any(x["type"] == "pick" for x in final):
+                bad.append("pick은 steps가 있을 때 하나만 쓰고, choices의 step은 steps 항목 번호여야 합니다.")
+                continue
+            o = {"type": "pick", "t": clean(o["t"]), "tone": o.get("tone") or "fix", "l": l}
+        final.append(o)
+
+    # 빈칸 검사
+    texts = [t for o in final for t in strings(o)]
+    words = [a or c for t in texts for a, c in RE.findall(t)]
+    seen = norm(" ".join([raw["sub"], *(RE.sub(" ", t) for t in texts)]))
+    for w in dict.fromkeys(words):
+        if len(norm(w)) >= 3 and norm(w) in seen:
+            bad.append(f"빈칸 '{w}'의 답이 노트의 다른 곳에 그대로 보입니다. 다른 말로 바꾸거나 빈칸을 옮기세요.")
+    if not words:
+        bad.append("빈칸이 하나도 없습니다.")
+    note = {"sub": re.sub(r"[{}\[\]]", "", clean(raw["sub"])), "from": src["from"], "b": final, "ev": evid}
+    if len(words) < 12:
+        note["once"] = True
+    if not words or lost * 3 > total or len(json.dumps(note, ensure_ascii=False).encode()) > 200_000:
+        note = None
+    return note, bad
+
+
+def strings(o):
+    yield o["t"]
+    for x in o.get("l", []):
+        yield from (v for v in (x if isinstance(x, list) else x.values() if isinstance(x, dict) else [x]) if isinstance(v, str))
+    for g in o.get("g", []):
+        for x in g["l"]:
+            yield from (v for v in x.values() if isinstance(v, str))

@@ -104,3 +104,8 @@ nav .add{width:52px;height:52px;margin:auto;border-radius:18px;background:var(--
 a.lk{display:inline-flex;align-items:center;min-height:44px;text-decoration:none}.foot .w.row>.btn{flex:1}
 .link{font-size:14px;color:var(--sub)}.link.saved::before,.link.saving::before,.link.error::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;background:var(--mark)}
 .link.saving::before{background:var(--sub)}.link.error,.link.off,.link.slow{color:var(--red)}.link.error::before{background:var(--red)}
+/* 책 사진 */
+.shots{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
+.shots div{position:relative}.shots img{width:100%;height:130px;object-fit:cover;border-radius:10px;display:block}
+.shots .ic{position:absolute;top:0;right:0;background:#0f0f0fcc}
+.page{width:100%;border-radius:10px;display:block}

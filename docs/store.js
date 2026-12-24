@@ -71,6 +71,14 @@ async function connect({onData,onState,merge}){
    if(n){cache();state('saving');clearTimeout(timer);timer=setTimeout(flush,300)}
   },
   flush,retry(){if(!uid)return false;state('saving');load();return true},
+  // 책 사진. 본인 폴더에 올리고, 집 PC가 받아 갈 수 있게 30일짜리 주소를 함께 만든다
+  async putPages(mat,blobs){
+   const dir=uid+'/'+mat+'/',B=sb.storage.from('pages'),out=[];
+   for(let i=0;i<blobs.length;i++){const p=dir+(i+1)+'.jpg',{error}=await B.upload(p,blobs[i],{contentType:'image/jpeg',upsert:false});if(error&&String(error.statusCode)!=='409')throw error;out.push(p)}
+   return api.signPages(out)},
+  async signPages(ps){const {data,error}=await sb.storage.from('pages').createSignedUrls(ps,30*86400);if(error)throw error;
+   return data.map((d,i)=>{if(!d.signedUrl)throw new Error('사진 주소를 만들지 못했어요');return{p:ps[i],u:d.signedUrl}})},
+  dropPages:ps=>sb.storage.from('pages').remove(ps),
   account:()=>account,unsent:()=>pending.size,
   async login(){const {error}=await sb.auth.signInWithOAuth({provider:'github',options:{redirectTo:location.origin+location.pathname}});return!error},
   async logout(){const me=uid;await sb.auth.signOut({scope:'local'});try{localStorage.removeItem(CACHE+me)}catch{}}

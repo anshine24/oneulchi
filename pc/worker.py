@@ -1,0 +1,281 @@
+"""집 PC에서 도는 프로그램. 앱에 담긴 자료를 가져와 글을 뽑고, Claude로 요약노트를 써서 앱에 돌려준다.
+
+로그인할 때 창 없이 시작해 30초마다 새 자료가 있는지 묻는다. 받은 글과 기록은 이 PC의 data 폴더에만 남는다.
+"""
+import hashlib, json, logging, logging.handlers, os, secrets, socket, subprocess, sys, time, urllib.error, urllib.request
+from pathlib import Path
+
+import notes
+
+HERE = Path(__file__).resolve().parent
+DATA = HERE / "data"
+CFG = {
+    "url": "https://azsapxaewutuwyatdccb.supabase.co",
+    "key": "sb_publishable_p9K9aHx03Qi7ZENLVrVLUA_MizW1mJh",  # 공개용 키
+    "claude": str(Path.home() / ".local/bin/claude.exe"),
+    "model": "sonnet",
+    "ocr_python": os.path.expandvars(r"%LOCALAPPDATA%\oneulchi-ocr\venv-cpu\Scripts\python.exe"),
+    "whisper_python": os.path.expandvars(r"%LOCALAPPDATA%\Programs\Python\Python311\python.exe"),
+}
+if (HERE / "config.json").exists():
+    CFG.update(json.loads((HERE / "config.json").read_text("utf-8")))
+NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+log = logging.getLogger("oneulchi")
+
+
+class Stop(Exception):
+    """다시 해도 같은 결과라 앱에 까닭을 알리고 끝낸다."""
+
+
+class Later(Exception):
+    """잠시 뒤에 다시 하면 될 수 있다."""
+
+
+# ── 앱 저장소 ──
+def device_key():
+    f = HERE / "key.txt"
+    if not f.exists():
+        f.write_text(secrets.token_hex(32))
+    return f.read_text().strip()
+
+
+def rpc(name, **args):
+    req = urllib.request.Request(f"{CFG['url']}/rest/v1/rpc/{name}", json.dumps({"k": device_key(), **args}).encode(),
+                                 {"apikey": CFG["key"], "content-type": "application/json"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        body = r.read()
+    return json.loads(body) if body else None
+
+
+def run(cmd, timeout, **kw):
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("CLAUDE", "ANTHROPIC"))}
+    env["PYTHONUTF8"] = "1"
+    return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
+                          env=env, creationflags=NOWIN, **kw)
+
+
+# ── 글 뽑기. 결과는 [[시점(초) 또는 쪽 번호, 글], ...] ──
+def video_info(vid):
+    try:
+        with urllib.request.urlopen(f"https://www.youtube.com/oembed?format=json&url=https://youtu.be/{vid}", timeout=20) as r:
+            d = json.load(r)
+        return d["title"], d["author_name"]
+    except urllib.error.HTTPError as e:
+        if e.code in (400, 401, 403, 404):
+            raise Stop("영상을 열 수 없어요. 비공개이거나 지워진 영상일 수 있어요.")
+        raise
+
+
+def captions(vid):
+    from youtube_transcript_api import YouTubeTranscriptApi, _errors as E
+    try:
+        all_ = list(YouTubeTranscriptApi().list(vid))
+        if not all_:
+            return None
+        # 직접 올린 한국어, 자동 한국어, 직접 올린 다른 언어, 자동 다른 언어 순서
+        t = min(all_, key=lambda t: (not t.language_code.startswith("ko"), t.is_generated))
+        return [[int(s.start), s.text.replace("\n", " ")] for s in t.fetch()], t.is_generated
+    except (E.TranscriptsDisabled, E.NoTranscriptFound):
+        return None
+    except (E.VideoUnavailable, E.VideoUnplayable, E.AgeRestricted, E.InvalidVideoId):
+        raise Stop("영상을 열 수 없어요. 비공개, 회원 전용, 연령 제한 영상일 수 있어요.")
+    except E.CouldNotRetrieveTranscript as e:
+        raise Later(f"captions {type(e).__name__}")
+
+
+def listen(vid, d):
+    """자막이 없는 영상은 소리를 받아 Whisper로 옮긴다."""
+    r = run([sys.executable, "-m", "yt_dlp", "-q", "--no-playlist", "--match-filter", "duration<7200 & !is_live", "-f", "ba[ext=m4a]/ba", "-o", str(d / "audio.%(ext)s"),
+             f"https://youtu.be/{vid}"], 1800)
+    f = next(d.glob("audio.*"), None)
+    if not f:
+        if r.returncode == 0:
+            raise Stop("자막이 없고, 두 시간이 넘거나 실시간 영상이라 받아쓰지 못했어요.")
+        raise Later("yt-dlp " + r.stderr[-200:])
+    try:
+        r = run([CFG["whisper_python"], "-m", "whisper", str(f), "--model", "large-v3-turbo", "--output_format", "json",
+                 "--output_dir", str(d), "--verbose", "False"], 3 * 3600)
+        out = d / "audio.json"
+        if not out.exists():
+            raise Later("whisper " + r.stderr[-200:])
+        return [[int(s["start"]), s["text"].strip()] for s in json.loads(out.read_text("utf-8"))["segments"]]
+    finally:
+        f.unlink(missing_ok=True)
+
+
+def read_video(m, d):
+    title, who = video_info(m["vid"])
+    got = captions(m["vid"])
+    lines, how = (got[0], "자동 자막을 읽고 정리했습니다." if got[1] else "") if got else (listen(m["vid"], d), "자막이 없어 소리를 받아써서 정리했습니다.")
+    if sum(len(x[1]) for x in lines) < 100:
+        raise Stop("영상에 말이 거의 없어 노트로 만들 내용이 없어요.")
+    n = lines[-1][0]
+    return {"t": title, "w": f"유튜브 · {who} · {max(1, round(n / 60))}분", "from": f"근거 영상: {who}, {title}. {how}".strip(), "unit": "sec", "lines": lines}
+
+
+def read_pages(m, d):
+    files = []
+    for i, p in enumerate(m["pages"]):
+        f = d / f"{i + 1}.jpg"
+        if not f.exists():
+            try:
+                with urllib.request.urlopen(p["u"], timeout=60) as r:
+                    f.write_bytes(r.read())
+            except urllib.error.HTTPError as e:
+                raise Stop("책 사진을 내려받지 못했어요. 사진을 다시 담아 주세요.") if e.code in (400, 403, 404) else Later(f"photo {e.code}")
+        files.append(str(f))
+    r = run([CFG["ocr_python"], str(HERE / "ocr.py"), str(d / "ocr.json"), *files], 900)
+    if r.returncode:
+        raise Later("ocr " + r.stderr[-300:])
+    pages = json.loads((d / "ocr.json").read_text("utf-8"))
+    if not any(p.strip() for p in pages):
+        raise Stop("사진에서 글자를 찾지 못했어요. 더 밝고 또렷하게 찍어 주세요.")
+    return pages
+
+
+def source(m, d):
+    if m["k"] == "yt":
+        f = d / "source.json"
+        if not f.exists():
+            f.write_text(json.dumps(read_video(m, d), ensure_ascii=False), "utf-8")
+        return json.loads(f.read_text("utf-8"))
+    if m["k"] == "pic":
+        return {"from": f"근거: {m['t']}, 책 사진 {len(m['read'])}장", "unit": "page",
+                "lines": [[i + 1, x] for i, t in enumerate(m["read"]) for x in t.split("\n") if x.strip()]}
+    return {"from": "직접 입력한 글", "unit": None, "lines": [[0, x] for x in m["text"].split("\n") if x.strip()]}
+
+
+# ── 노트 쓰기 ──
+def ask_claude(prompt):
+    box = HERE / "empty"  # 다른 파일이 없는 폴더에서, 도구 없이 부른다. 자료 속 글이 PC에 무언가를 시킬 수 없다
+    box.mkdir(exist_ok=True)
+    r = run([CFG["claude"], "-p", "--model", CFG["model"], "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence",
+             "--disable-slash-commands", "--system-prompt-file", str(HERE / "prompt.md"), "--output-format", "json", "--json-schema", json.dumps(notes.SCHEMA)],
+            1200, input=prompt, cwd=box)
+    try:
+        o = json.loads(r.stdout)
+    except ValueError:
+        raise Later("claude " + (r.stderr or r.stdout)[-300:])
+    if o.get("is_error") or not o.get("structured_output"):
+        raise Later("claude " + str(o.get("result"))[:300])
+    log.info("claude %.0fs, turns %s", o.get("duration_ms", 0) / 1000, o.get("num_turns"))
+    return o["structured_output"]
+
+
+def write_note(m, src):
+    text = notes.listing(src)
+    if len(text) > 400_000:
+        raise Stop("자료가 너무 길어요. 나눠서 담아 주세요.")
+    prompt = f"<자료 제목=\"{m['t'] if not m.get('auto') else src.get('t', '')}\">\n{text}\n</자료>\n"
+    if m.get("note"):
+        prompt += f"\n꼭 넣을 것(담은 사람이 적음):\n{m['note']}\n"
+    old = DATA / m["id"] / "raw.json"
+    if m.get("more"):
+        if old.exists():
+            prompt += f"\n지난번에 쓴 노트:\n{old.read_text('utf-8')}\n"
+        prompt += "\n담은 사람이 고쳐 달라고 한 것(뒤의 것이 최근):\n" + "\n".join("- " + x for x in m["more"]) + "\n"
+    prompt += "\n이 자료로 요약노트를 만드세요."
+    raw = ask_claude(prompt)
+    note, bad = notes.build(raw, src)
+    if bad:
+        log.info("first draft problems: %d", len(bad))
+        raw2 = ask_claude(prompt + f"\n\n직전에 쓴 노트:\n{json.dumps(raw, ensure_ascii=False)}\n\n검사에서 걸린 곳입니다. 이곳만 고쳐 전체를 다시 쓰세요.\n" + "\n".join("- " + b for b in bad))
+        note2, bad2 = notes.build(raw2, src)
+        if note2 and (not note or len(bad2) <= len(bad)):
+            raw, note, bad = raw2, note2, bad2
+        log.info("second draft problems: %d", len(bad))
+    if not note:
+        raise Stop("자료의 글에 근거한 노트를 만들지 못했어요. 다시 시도해 보세요.")
+    old.write_text(json.dumps(raw, ensure_ascii=False), "utf-8")
+    return note
+
+
+# ── 한 건 처리 ──
+def handle(m, job):
+    d = DATA / m["id"]
+    d.mkdir(parents=True, exist_ok=True)
+    keep = {k: job[k] for k in ("t", "w", "pages") if job and job.get(k)}
+    say = lambda s, **x: rpc("pc_put", id="job:" + m["id"], v={**keep, "n": m["ask"], "s": s, **x})
+    try:
+        if m["k"] == "pic" and not m.get("read"):
+            say("read")
+            keep["pages"] = read_pages(m, d)
+            return say("check")
+        if m["k"] == "yt":
+            say("read")
+        src = source(m, d)
+        keep.update({k: src[k] for k in ("t", "w") if src.get(k)})
+        say("write")
+        note = write_note(m, src)
+        rpc("pc_put", id="note:" + m["id"], v=note)
+        say("done")
+        log.info("%s done", m["id"])
+    except Stop as e:
+        log.info("%s stopped", m["id"])
+        say("fail", why=str(e))
+
+
+def todo(rows):
+    for r in rows:
+        m, j = r["mat"], r["job"] or {}
+        if m.get("st") != "off" and (j.get("n") != m["ask"] or j.get("s") in ("wait", "read", "write")):
+            yield m, j
+
+
+def main():
+    DATA.mkdir(exist_ok=True)
+    if "--hash" in sys.argv:
+        return print(hashlib.sha256(device_key().encode()).hexdigest())
+    if "--try" in sys.argv:  # 앱에 넣지 않고 한 건만 만들어 본다: --try 자료.json 결과.json
+        logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+        a = sys.argv[sys.argv.index("--try") + 1:]
+        m = json.loads(Path(a[0]).read_text("utf-8"))
+        d = DATA / m["id"]
+        d.mkdir(exist_ok=True)
+        if m["k"] == "pic" and not m.get("read"):
+            m["read"] = read_pages(m, d)
+        return Path(a[1]).write_text(json.dumps(write_note(m, source(m, d)), ensure_ascii=False, indent=1), "utf-8") and None
+    h = logging.handlers.RotatingFileHandler(HERE / "worker.log", maxBytes=500_000, backupCount=1, encoding="utf-8")
+    logging.basicConfig(level=logging.INFO, handlers=[h], format="%(asctime)s %(message)s")
+    lock = socket.socket()
+    try:
+        lock.bind(("127.0.0.1", 47653))  # 두 번 켜져도 하나만 돈다
+    except OSError:
+        return
+    log.info("start")
+    tries, off = {}, 0
+    while True:
+        try:
+            rows, off = rpc("pc_pull"), 0
+        except Exception as e:
+            off += 1
+            if off in (1, 10):
+                log.info("pull %s", e)
+            rows = []
+        for m, j in todo(rows):
+            key = (m["id"], m["ask"])
+            n, at = tries.get(key, (0, 0))
+            if time.time() < at:
+                continue
+            try:
+                handle(m, j)
+                tries.pop(key, None)
+            except Exception as e:  # 한 자료가 막혀도 나머지는 계속한다
+                n += 1
+                tries[key] = (n, time.time() + min(3600, 120 * 2 ** n))
+                log.info("%s try %d: %s %s", m["id"], n, type(e).__name__, str(e)[:400])
+                limit = "limit" in str(e).lower() and str(e).startswith("claude")
+                v = {**{k: j[k] for k in ("t", "w", "pages") if j.get(k)}, "n": m["ask"]}
+                v.update({"s": "wait", "why": "Claude 사용량이 찼어요. 풀리면 이어서 만듭니다." if limit else "잠시 막혀서 조금 뒤에 다시 해 봅니다."} if limit or n < 6
+                         else {"s": "fail", "why": "여러 번 해 봤지만 만들지 못했어요. 나중에 다시 시도해 주세요."})
+                try:
+                    rpc("pc_put", id="job:" + m["id"], v=v)
+                except Exception:
+                    pass
+        if "--once" in sys.argv:
+            return
+        time.sleep(min(600, 30 * 2 ** min(off, 5)))
+
+
+if __name__ == "__main__":
+    main()
