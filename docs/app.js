@@ -168,12 +168,12 @@ function matList(){
  return `<li><button class="row" data-a="mat" data-v="${m.id}"><span class="ic" style="background:var(--soft)">${ic(m.k)}</span><span class="g"><h3>${esc(m.t)}</h3><small>${esc(m.w)}${ids.length?` · ${ids.length}문제`:''}</small></span><span class="tag ${m.st==='new'?'y':m.st==='wait'?'':'b'}">${m.st==='wait'?'문제 준비 중':m.st==='new'?'첫 학습':nx?(nx<=day()?'오늘 복습':when(nx)):'쉬는 중'}</span></button></li>`}).join('')||`<li class="empty">${f?'찾는 자료가 없어요.':'아직 담은 자료가 없어요.'}</li>`}
 function quizEnd(z){
  const c=f=>z.log.filter(f).length,weak=z.log.filter(l=>l.r!=='ok'||l.u);
- return `<div class="w"><div class="top"><h1>${z.list.length}문제를 마쳤어요</h1></div><div class="sc four"><div><b>${c(l=>l.r==='ok'&&!l.u)}</b><small>알고 맞힘</small></div><div><b>${c(l=>l.r==='ok'&&l.u)}</b><small>확신 없이 맞힘</small></div><div><b>${c(l=>l.slip)}</b><small>실수</small></div><div><b>${c(needMore)}</b><small>틀림·모름</small></div></div>
- ${weak.length?`<section class="sec"><h2>다시 볼 내용</h2><ul>${weak.map(review).join('')}</ul></section>`:'<p>모두 알고 맞혔어요. 다음 복습까지 간격이 더 길어집니다.</p>'}<div class="acts" style="padding-bottom:20px"><button class="btn" data-a="finish">오늘 화면으로</button></div></div>`}
+ return `<div class="w"><div class="top"><h1>${z.list.length}문제를 마쳤어요</h1><button class="ic" data-a="finish" aria-label="닫기">${ic('x')}</button></div><div class="sc four"><div><b>${c(l=>l.r==='ok'&&!l.u)}</b><small>알고 맞힘</small></div><div><b>${c(l=>l.r==='ok'&&l.u)}</b><small>확신 없이 맞힘</small></div><div><b>${c(l=>l.slip)}</b><small>실수</small></div><div><b>${c(needMore)}</b><small>틀림·모름</small></div></div>
+ ${weak.length?`<section class="sec"><h2>다시 볼 내용</h2><ul>${weak.map(review).join('')}</ul></section>`:'<p>모두 알고 맞혔어요. 다음 복습까지 간격이 더 길어집니다.</p>'}</div><div class="foot"><div class="w"><button class="btn" data-a="finish">오늘 화면으로</button></div></div>`}
 
 const NAV=[['today','오늘','home'],['learn','배운 것','book'],['add','','plus'],['workout','운동','gym'],['memo','메모','memo']];
 let cur='';
-const view=()=>{const h=location.hash.slice(1);return V[h]?h:'today'};
+const view=()=>{const h=location.hash.slice(1);return !V[h]||(h==='quiz'&&S&&S.quiz?.d!==day())?'today':h};
 const wall=()=>`<div class="w"><div class="top"><h1>오늘치</h1></div>${link.s==='login'?'<p>로그인하면 기록이 저장되고, 휴대폰과 PC에서 이어서 볼 수 있어요.</p><div class="acts"><button class="btn y" data-a="login">GitHub로 로그인</button></div>':link.s==='off'?'<p>기록을 저장할 수 없는 화면이에요. 앱 설정이 아직 끝나지 않았습니다.</p>':link.s==='slow'?'<p>저장소에 아직 닿지 않아요. 인터넷 연결을 확인해 주세요. 연결되면 바로 이어집니다.</p>':'<p class="s">기록을 불러오는 중이에요.</p>'}</div>`;
 function render(){
  if(!S){main.innerHTML=wall();nav.hidden=true;return}
@@ -183,7 +183,8 @@ function render(){
  nav.innerHTML=`<div>${NAV.map(n=>n[0]==='add'?`<button class="add" data-a="add" data-v="yt" aria-label="담기">${ic('plus')}</button>`:`<button data-a="go" data-v="${n[0]}" ${v===n[0]?'aria-current="page"':''}>${ic(n[2])}${n[1]}</button>`).join('')}</div>`;showLink();
  if(fid&&document.activeElement?.id!==fid){const n=document.getElementById(fid);if(n){n.focus({preventScroll:true});if(sel!=null)try{n.setSelectionRange(sel,sel)}catch{}}}
  save()}
-const go=v=>{if(view()===v){cur='';render()}else location.hash=v};
+// 주소 변경 알림(hashchange)을 기다리지 않고 바로 그린다. 알림은 뒤로 가기에만 쓴다
+const go=v=>{if(location.hash!=='#'+v)try{history.pushState(null,'','#'+v)}catch{location.hash=v}sheet.open&&sheet.close();cur='';render()};
 const open=h=>{sheet.innerHTML=h;if(!sheet.open)sheet.showModal();sheet.scrollTop=0;showLink()};
 const head=t=>`<div class="row sp"><h2>${t}</h2><button class="ic" data-a="close" aria-label="닫기">${ic('x')}</button></div>`;
 
