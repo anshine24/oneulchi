@@ -72,9 +72,10 @@ async function connect({onData,onState,merge}){
   },
   flush,retry(){if(!uid)return false;state('saving');load();return true},
   // 책 사진. 본인 폴더에 올리고, 집 PC가 받아 갈 수 있게 30일짜리 주소를 함께 만든다
-  async putPages(mat,blobs){
+  // 사진은 한 장씩 만들어 올린다. 한꺼번에 줄이면 휴대폰 메모리가 모자랄 수 있다
+  async putPages(mat,make){
    const dir=uid+'/'+mat+'/',B=sb.storage.from('pages'),out=[];
-   for(let i=0;i<blobs.length;i++){const p=dir+(i+1)+'.jpg',{error}=await B.upload(p,blobs[i],{contentType:'image/jpeg',upsert:false});if(error&&String(error.statusCode)!=='409')throw error;out.push(p)}
+   for(let i=0;i<make.length;i++){const p=dir+(i+1)+'.jpg',{error}=await B.upload(p,await make[i](),{contentType:'image/jpeg',upsert:false});if(error&&String(error.statusCode)!=='409')throw error;out.push(p)}
    return api.signPages(out)},
   async signPages(ps){const {data,error}=await sb.storage.from('pages').createSignedUrls(ps,30*86400);if(error)throw error;
    return data.map((d,i)=>{if(!d.signedUrl)throw new Error('사진 주소를 만들지 못했어요');return{p:ps[i],u:d.signedUrl}})},

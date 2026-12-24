@@ -195,7 +195,7 @@ const head=t=>`<div class="row sp"><h2>${t}</h2><button class="ic" data-a="close
 
 const KIND=[['yt','유튜브'],['pic','책 사진'],['txt','글'],['memo','메모']];
 let photos=[],sending=false;
-const addPhotos=l=>{for(const b of l)if(photos.length<20)photos.push({b,u:URL.createObjectURL(b)})};
+const addPhotos=l=>{const a=[...l].slice(0,Intake.MAX-photos.length);for(const b of a)photos.push({b,u:URL.createObjectURL(b)});addSheet('pic');if(a.length<l.length)toast(`${Intake.MAX}장까지만 담을 수 있어 나머지 사진은 뺐어요`)};
 function waitBox(m){const s=stage(m),p=t=>`<p style="margin-top:14px">${t}</p>`,b=(a,t)=>`<div class="acts"><button class="btn y" data-a="${a}" data-v="${esc(m.id)}">${t}</button></div>`;
  return !s?p('요약노트는 아직 없어요.')+(m.k==='yt'&&!m.vid||m.k==='pic'&&!m.pages||m.k==='txt'&&!m.text?'':b('ask','노트 만들기'))
  :s==='check'?p('사진에서 글을 읽었어요. 틀린 글자가 없는지 한 번 봐 주세요.')+b('check','읽은 글 확인')
@@ -205,7 +205,7 @@ function waitBox(m){const s=stage(m),p=t=>`<p style="margin-top:14px">${t}</p>`,
 function addSheet(k){const d=S.draft;
  open(`${head('담기')}<div class="chips">${KIND.map(x=>`<button data-a="add" data-v="${x[0]}" aria-pressed="${k===x[0]}">${x[1]}</button>`).join('')}</div><form data-f="add" data-k="${k}">
  ${k==='yt'?`<label class="f" for="url">영상 링크<input id="url" inputmode="url" placeholder="https://youtu.be/..." value="${esc(d.url)}"></label><p class="s" style="margin-top:6px">집 PC가 자막을 뽑아 요약노트를 만듭니다. 유튜브의 공유 버튼에서 오늘치를 골라도 담겨요.</p>`
- :k==='pic'?`${photos.length?`<div class="shots">${photos.map((p,i)=>`<div><img src="${p.u}" alt="${i+1}번째 사진"><button type="button" class="ic" data-a="unphoto" data-v="${i}" aria-label="${i+1}번째 사진 빼기">${ic('x')}</button></div>`).join('')}</div>`:''}<label class="f" for="photo">책 사진<span class="pic">${photos.length?'사진 더하기':'눌러서 사진 고르기'}<input type="file" id="photo" accept="image/*" multiple></span></label><p class="s" style="margin-top:6px">읽는 순서대로 골라 주세요. 한 번에 20장까지 한 노트로 만듭니다.</p>`
+ :k==='pic'?`${photos.length?`<div class="shots">${photos.map((p,i)=>`<div><img src="${p.u}" alt="${i+1}번째 사진" loading="lazy" decoding="async"><button type="button" class="ic" data-a="unphoto" data-v="${i}" aria-label="${i+1}번째 사진 빼기">${ic('x')}</button></div>`).join('')}</div>`:''}<label class="f" for="photo">책 사진<span class="pic">${photos.length?'사진 더하기':'눌러서 사진 고르기'}<input type="file" id="photo" accept="image/*" multiple></span></label><p class="s" style="margin-top:6px">읽는 순서대로 골라 주세요. 한 노트에 ${Intake.MAX}장까지 되고, 20장 안쪽이 알맞아요.</p>`
  :k==='txt'?`<label class="f" for="body">배운 내용<textarea id="body" maxlength="50000" placeholder="붙여 넣거나 직접 적으세요">${esc(d.body)}</textarea></label>`
  :`<label class="f" for="mt">기억해 둘 일<input id="mt" value="${esc(d.mt)}"></label><label class="f" for="md">날짜 <span class="s">없으면 주말 정리에서 다시 봅니다</span><input type="date" id="md" value="${esc(d.md)}"></label>`}
  ${k==='memo'?'':`<label class="f" for="title">제목<input id="title" value="${esc(d.title)}"></label>`}${k==='yt'||k==='pic'?`<label class="f" for="note">꼭 기억할 것 <span class="s">선택</span><textarea id="note" maxlength="20000" placeholder="적어 두면 노트에 꼭 넣습니다">${esc(d.note)}</textarea></label>`:''}
@@ -292,7 +292,7 @@ const newMat=({id,k,t,note,body,vid,pages})=>S.mats.unshift({id,at:Date.now(),k,
  t:t||{yt:'새 영상',pic:'새 책 사진',txt:(body||'').slice(0,20)}[k],w:{yt:'유튜브',pic:`책 사진 ${pages?.length||0}장`,txt:'직접 입력한 글'}[k]});
 // 공유로 들어온 것: 유튜브는 바로 담고, 사진과 글은 담기 창에 채워 둔다
 async function takeShared(){const x=await Intake.shared().catch(()=>null);if(!x||!S)return;const vid=Intake.vid(x.text);
- if(x.files.length){addPhotos(x.files);return addSheet('pic')}
+ if(x.files.length)return addPhotos(x.files);
  if(!vid){if(x.text){S.draft.body=x.text;addSheet('txt')}return}
  go('learn');if(S.mats.some(m=>m.vid===vid))return toast('이미 담은 영상이에요');
  withUndo('담았어요. 집 PC가 노트를 만듭니다',()=>newMat({id:'n'+Date.now(),k:'yt',note:'',vid}))}
@@ -306,7 +306,7 @@ const SUBMIT={
    if(k==='yt'&&S.mats.some(m=>m.vid===vid))return toast('이미 담은 영상이에요');
    const t=g('title'),note=g('note'),body=g('body');
    if(k==='pic'){sending=true;addSheet('pic');
-    try{pages=await store.putPages(id,await Promise.all(photos.map(p=>Intake.shrink(p.b))))}catch{sending=false;addSheet('pic');return toast('사진을 올리지 못했어요. 연결을 확인하고 다시 눌러 주세요')}
+    try{pages=await store.putPages(id,photos.map((p,i)=>()=>{const b=$('#sheet [data-f=add] .btn');if(b)b.textContent=`사진 올리는 중 ${i+1}/${photos.length}`;return Intake.shrink(p.b)}))}catch{sending=false;addSheet('pic');return toast('사진을 올리지 못했어요. 연결을 확인하고 다시 눌러 주세요')}
     sending=false;photos.forEach(p=>URL.revokeObjectURL(p.u));photos=[]}
    newMat({id,k,t,note,body,vid,pages})}
   S.draft={};sheet.close();go(k==='memo'?'memo':'learn');toast('담았어요')},
@@ -317,7 +317,7 @@ const SUBMIT={
 document.addEventListener('click',e=>{if(!S&&!e.target.closest('[data-a=login]'))return;if(e.target===sheet)return sheet.close();const b=e.target.closest('[data-a]');if(b&&!b.disabled)ACT[b.dataset.a](b.dataset.v)});
 document.addEventListener('submit',e=>{e.preventDefault();SUBMIT[e.target.dataset.f](e.target.dataset.k)});
 document.addEventListener('input',e=>{if(!S)return;const t=e.target;if(t.dataset.set)S.set[t.dataset.set]=t.value;else if(['find','quick','url','body','title','note','mt','md'].includes(t.id))S.draft[t.id]=t.value;if(t.id==='find')$('#mats').innerHTML=matList();save()});
-document.addEventListener('change',e=>{if(e.target.id==='photo'&&e.target.files.length){addPhotos(e.target.files);addSheet('pic')}});
+document.addEventListener('change',e=>{if(e.target.id==='photo'&&e.target.files.length)addPhotos(e.target.files)});
 sheet.addEventListener('close',()=>document.body.append(toastEl));
 addEventListener('hashchange',()=>{sheet.open&&sheet.close();render()});
 render();
