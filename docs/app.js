@@ -114,7 +114,7 @@ today(){
  <section class="sec row wo"><div class="g"><h2>${woName()}</h2><p class="s">${W().feel?'기록을 마쳤어요.':a?`${b}세트 중 ${a}세트 완료`:(restDay()?'오늘은 쉬는 날이에요. 하고 싶으면 해도 됩니다.':woItems().map(x=>esc(x.n)).join(', '))}</p></div><button class="lk" data-a="go" data-v="workout">${W().feel?'기록 보기':a?'이어서':'운동하기'}</button></section>
  <section class="sec"><h2>오늘 할 일</h2>${td.length?`<ul>${td.map(memoLi).join('')}</ul>`:'<p class="empty">오늘이 기한인 일이 없어요.</p>'}</section>
  <p class="s" style="padding-bottom:20px"><span data-link class="link"></span></p></div>`},
-learn(){return `<div class="w"><div class="top"><h1>배운 것</h1><button class="lk" data-a="add" data-v="yt">자료 담기</button></div>
+learn(){return `<div class="w"><div class="top"><h1>자료</h1><button class="lk" data-a="add" data-v="yt">자료 담기</button></div>
  <input id="find" type="search" placeholder="제목으로 찾기" aria-label="제목으로 찾기" value="${esc(S.draft.find)}"><ul id="mats">${matList()}</ul></div>`},
 note(){
  const v=S.rev,m=S.mats.find(x=>x.id===v?.m),n=m&&S.notes[m.id];if(!n)return V.learn();
@@ -176,7 +176,7 @@ function matList(){
  const f=(S.draft.find||'').trim(),l=S.mats.filter(m=>m.t.includes(f));
  return l.map(m=>{const s=stat(m),g=stage(m),nx=S.rv[m.id]?.due;
  return `<li><button class="row" data-a="mat" data-v="${m.id}"><span class="ic" style="background:var(--soft)">${ic(m.k)}</span><span class="g"><h3>${esc(m.t)}</h3><small>${esc(m.w)}</small></span><span class="tag ${g==='check'||s==='new'?'y':g==='fail'?'r':s==='ready'?'b':''}">${g?STAGE[g]:s==='wait'?'노트 없음':s==='off'?'복습 안 함':s==='new'?'새 노트':nx<=day()?'오늘 복습':when(nx)}</span></button></li>`}).join('')||`<li class="empty">${f?'찾는 자료가 없어요.':'아직 담은 자료가 없어요.'}</li>`}
-const NAV=[['learn','배운 것','book'],['today','오늘','home'],['add','','plus'],['workout','운동','gym'],['memo','메모','memo']];
+const NAV=[['learn','자료','book'],['today','오늘','home'],['add','','plus'],['workout','운동','gym'],['memo','메모','memo']];
 let cur='';
 const view=()=>{const h=location.hash.slice(1);return !V[h]||(h==='note'&&S&&!S.notes[S.rev?.m])||(h==='drill'&&S&&!S.qz)?'today':h};
 const wall=()=>`<div class="w"><div class="top"><h1>오늘치</h1></div>${link.s==='login'?'<p>로그인하면 기록이 저장되고, 휴대폰과 PC에서 이어서 볼 수 있어요.</p><div class="acts"><button class="btn y" data-a="login">GitHub로 로그인</button></div>':link.s==='off'?'<p>기록을 저장할 수 없는 화면이에요. 앱 설정이 아직 끝나지 않았습니다.</p>':link.s==='slow'?'<p>저장소에 아직 닿지 않아요. 인터넷 연결을 확인해 주세요. 연결되면 바로 이어집니다.</p>':'<p class="s">기록을 불러오는 중이에요.</p>'}</div>`;
