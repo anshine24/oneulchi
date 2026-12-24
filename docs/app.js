@@ -176,7 +176,7 @@ function matList(){
  const f=(S.draft.find||'').trim(),l=S.mats.filter(m=>m.t.includes(f));
  return l.map(m=>{const s=stat(m),g=stage(m),nx=S.rv[m.id]?.due;
  return `<li><button class="row" data-a="mat" data-v="${m.id}"><span class="ic" style="background:var(--soft)">${ic(m.k)}</span><span class="g"><h3>${esc(m.t)}</h3><small>${esc(m.w)}</small></span><span class="tag ${g==='check'||s==='new'?'y':g==='fail'?'r':s==='ready'?'b':''}">${g?STAGE[g]:s==='wait'?'노트 없음':s==='off'?'복습 안 함':s==='new'?'새 노트':nx<=day()?'오늘 복습':when(nx)}</span></button></li>`}).join('')||`<li class="empty">${f?'찾는 자료가 없어요.':'아직 담은 자료가 없어요.'}</li>`}
-const NAV=[['add','','plus'],['workout','운동','gym'],['today','오늘','home'],['learn','자료','book'],['memo','메모','memo']];
+const NAV=[['add','담기','plus'],['workout','운동','gym'],['today','오늘','home'],['learn','자료','book'],['memo','메모','memo']];
 let cur='';
 const view=()=>{const h=location.hash.slice(1);return !V[h]||(h==='note'&&S&&!S.notes[S.rev?.m])||(h==='drill'&&S&&!S.qz)?'today':h};
 const wall=()=>`<div class="w"><div class="top"><h1>오늘치</h1></div>${link.s==='login'?'<p>로그인하면 기록이 저장되고, 휴대폰과 PC에서 이어서 볼 수 있어요.</p><div class="acts"><button class="btn y" data-a="login">GitHub로 로그인</button></div>':link.s==='off'?'<p>기록을 저장할 수 없는 화면이에요. 앱 설정이 아직 끝나지 않았습니다.</p>':link.s==='slow'?'<p>저장소에 아직 닿지 않아요. 인터넷 연결을 확인해 주세요. 연결되면 바로 이어집니다.</p>':'<p class="s">기록을 불러오는 중이에요.</p>'}</div>`;
@@ -185,7 +185,7 @@ function render(){
  const f=document.activeElement,fid=main.contains(f)&&f.id,sel=fid&&f.type!=='date'?f.selectionStart:null;
  roll();const v=view(),y=main.scrollTop,same=cur===v,fold=same&&!!main.querySelector('details[open]');main.innerHTML=V[v]();if(fold)main.querySelector('details').open=true;main.scrollTop=same?y:0;cur=v;
  nav.hidden=['note','drill','tidy'].includes(v);
- nav.innerHTML=`<div>${NAV.map(n=>n[0]==='add'?`<button class="add" data-a="add" data-v="yt" aria-label="담기">${ic('plus')}</button>`:`<button data-a="go" data-v="${n[0]}" ${v===n[0]?'aria-current="page"':''}>${ic(n[2])}${n[1]}</button>`).join('')}</div>`;showLink();
+ nav.innerHTML=`<div>${NAV.map(n=>n[0]==='add'?`<button data-a="add" data-v="yt">${ic(n[2])}${n[1]}</button>`:`<button data-a="go" data-v="${n[0]}" ${n[0]==='today'?'class="home"':''} ${v===n[0]?'aria-current="page"':''}>${ic(n[2])}${n[1]}</button>`).join('')}</div>`;showLink();
  if(fid&&document.activeElement?.id!==fid){const n=document.getElementById(fid);if(n){n.focus({preventScroll:true});if(sel!=null)try{n.setSelectionRange(sel,sel)}catch{}}}
  save()}
 // 주소 변경 알림(hashchange)을 기다리지 않고 바로 그린다. 알림은 뒤로 가기에만 쓴다
