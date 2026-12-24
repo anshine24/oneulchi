@@ -2,7 +2,9 @@
 const $=s=>document.querySelector(s), main=$('#main'), nav=$('#nav'), sheet=$('#sheet'), toastEl=$('#toast');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const pad=n=>String(n).padStart(2,'0');
-const day=(o=0)=>{const d=new Date();d.setDate(d.getDate()+o);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+// 하루는 새벽 4시에 바뀐다. 오늘이 며칠인지, 무슨 요일인지는 모두 today()로 정한다
+const today=()=>{const d=new Date();d.setHours(d.getHours()-4);return d};
+const day=(o=0)=>{const d=today();d.setDate(d.getDate()+o);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
 const diff=d=>Math.round((new Date(d+'T00:00')-new Date(day()+'T00:00'))/864e5);
 const when=d=>{const n=diff(d);return n<0?-n+'일 지남':n===0?'오늘':n===1?'내일':n<7?n+'일 뒤':(+d.slice(5,7))+'월 '+(+d.slice(8))+'일'};
 const GAP=[1,3,7,14,30,60], KEY='oneulchi-local-1';
@@ -89,7 +91,7 @@ const left=()=>isBusy()?due().slice(0,Math.max(0,1-solved())):due();
 const woItems=()=>isBusy()?W().items.slice(0,2):W().items;
 const woSets=x=>isBusy()?x.sets.slice(0,2):x.sets;
 const woName=()=>isBusy()?'짧은 전신 운동':W().k?'맨몸운동 '+esc(W().k):'전신 근력 A';
-const restDay=()=>!!S.plan?.rest?.includes(new Date().getDay());
+const restDay=()=>!!S.plan?.rest?.includes(today().getDay());
 const mmss=s=>Math.floor(s/60)+':'+pad(s%60);
 const vidLink=x=>x.vid?`<a class="vid" href="https://youtu.be/${encodeURIComponent(x.vid)}?t=${+x.sec||0}" target="_blank" rel="noopener">${ic('yt')}<span>${esc(S.plan?.vids?.[x.vid]||'영상')}</span><b>${mmss(+x.sec||0)}</b></a>`:'';
 const ro=t=>{const c=(String(t).charCodeAt(String(t).length-1)-0xac00)%28;return t+(c>0&&c!==8?'으로':'로')};
@@ -100,7 +102,7 @@ const memoLi=m=>`<li><div class="row"><button class="ck" role="checkbox" aria-ch
 
 const V={
 today(){
- const l=left(),n=l.length,go=live(),wn=qlive()?S.qz.l.length-S.qz.i:wrong().length,any=solved()||drilled(),wb=c=>`<button class="btn ${c}" data-a="drill">${qlive()?'오답 이어서 풀기':'오답 복습'}${c==='y'?'':` ${wn}개`}</button>`,[a,b]=woProg(),nw=S.mats.filter(m=>stat(m)==='new'),d=new Date(),td=S.memos.filter(m=>m.d&&m.d<=day());
+ const l=left(),n=l.length,go=live(),wn=qlive()?S.qz.l.length-S.qz.i:wrong().length,any=solved()||drilled(),wb=c=>`<button class="btn ${c}" data-a="drill">${qlive()?'오답 이어서 풀기':'오답 복습'}${c==='y'?'':` ${wn}개`}</button>`,[a,b]=woProg(),nw=S.mats.filter(m=>stat(m)==='new'),d=today(),td=S.memos.filter(m=>m.d&&m.d<=day());
  return `<div class="hero"><div class="w"><div class="row sp"><h2>${d.getMonth()+1}월 ${d.getDate()}일 ${'일월화수목금토'[d.getDay()]}요일</h2><button class="ic" data-a="settings" aria-label="설정">${ic('gear')}</button></div>
  ${go?`<div class="big"><b>${S.rev.now.length-S.rev.open.length}</b>개 남음</div><p>${esc(go.t)}, 보던 곳부터 이어집니다.</p><button class="btn y" data-a="note" data-v="${go.id}">이어서 복습</button>`
  :n?`<div class="big"><b>${n}</b>장 복습</div><p>${l.map(m=>esc(m.t)).join(', ')}</p><button class="btn y" data-a="review" data-v="${l[0].id}">복습 시작</button>`
