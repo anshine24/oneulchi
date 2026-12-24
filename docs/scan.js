@@ -12,18 +12,18 @@ const SCAN=10;
 let up=null; // 올리는 중이거나 올리지 못한 사진 {l,i,bad}
 const scanJob=x=>{const j=S().jobs[x.id];return j?.n===x.ask?j:null};
 const scanS=x=>{const s=scanJob(x)?.s;return s==='check'?'ok':s==='fail'?'fail':'wait'};
-const scanSay=x=>{const j=scanJob(x),s=scanS(x);return s==='ok'?'다 읽었어요':s==='fail'?j.why||'읽지 못했어요.':j?.s==='read'?'집 PC가 읽고 있어요':j?.why?j.why:Date.now()-x.at>9e4?'집 PC가 꺼져 있는 것 같아요. 켜지면 읽어 둘게요. 이 창은 닫아도 됩니다.':'집 PC에 보냈어요. 곧 읽기 시작해요.'};
+const scanSay=x=>{const j=scanJob(x),s=scanS(x);return s==='ok'?'다 읽었어요':s==='fail'?j.why||'읽지 못했어요.':j?.s==='read'?'집 PC가 읽고 있어요':j?.s==='tidy'?'Claude가 사진과 대조해 다듬고 있어요. 잠깐이면 돼요':j?.why?j.why:Date.now()-x.at>9e4?'집 PC가 꺼져 있는 것 같아요. 켜지면 읽어 둘게요. 이 창은 닫아도 됩니다.':'집 PC에 보냈어요. 곧 읽기 시작해요.'};
 const scanList=()=>(up?`<div class="scan row"><p class="g">${up.bad?'사진을 올리지 못했어요. 연결을 확인해 주세요.':`사진 올리는 중 ${up.i}/${up.l.length}`}</p>${up.bad?'<button type="button" class="lk" data-a="scanup">다시 올리기</button>':''}</div>`:'')
  +S().scans.map(x=>`<div class="scan row"><p class="g"><b>사진 ${x.pages.length}장</b> ${esc(scanSay(x))}</p><button type="button" class="lk" data-a="unscan" data-v="${esc(x.id)}">빼기</button></div>`).join('');
 const dropScan=x=>{S().scans=S().scans.filter(y=>y.id!==x.id);store()?.dropPages(x.pages.map(p=>p.p)).catch(()=>{})};
 // 담기 창의 글이 열려 있을 때만 옮긴다. 찍은 순서가 섞이지 않게, 앞의 것이 남아 있으면 기다린다
-function showScans(){const box=$('#scans'),t=$('[data-scan]');if(!box||!t||!S())return;let got=0;
+function showScans(){const box=$('#scans'),t=$('[data-scan]');if(!box||!t||!S())return;let got=0,rough=false,gap=false;
  for(const x of [...S().scans]){const s=scanS(x);if(s==='fail')continue;if(s!=='ok')break;
-  const b=[t.value.trimEnd(),...scanJob(x).pages.map(p=>p.trim())].filter(Boolean).join('\n\n');
+  const j=scanJob(x),b=[t.value.trimEnd(),...j.pages.map(p=>p.trim())].filter(Boolean).join('\n\n');
   if(b.length>50000){toast('글 칸이 꽉 찼어요. 지금 글을 먼저 담으면 이어서 넣어 드려요');break}
-  t.value=S().draft[t.id]=b;S().draft.shot=true;dropScan(x);got+=x.pages.length}
+  t.value=S().draft[t.id]=b;S().draft.shot=true;dropScan(x);got+=x.pages.length;rough||=j.rough;gap||=j.pages.some(p=>p.includes('…'))}
  const h=scanList();if(box.innerHTML!==h)box.innerHTML=h;
- if(got){save();toast(`사진 ${got}장의 글을 넣었어요. 틀린 글자가 없는지 봐 주세요`)}}
+ if(got){save();toast(rough?'다듬지 못해 읽은 글을 그대로 넣었어요. 틀린 글자가 있을 수 있어요':gap?'글을 다듬어 넣었어요. 읽지 못한 곳은 …로 남겼어요':`사진 ${got}장의 글을 다듬어 넣었어요`)}}
 // 앞서 올리지 못한 사진이 있으면 함께 보낸다
 async function sendScan(l=[]){if(up){if(!up.bad)return;l=[...up.l,...l]}if(!l.length)return;const id='s'+Date.now();up={l,i:1};showScans();
  try{const pages=await store().putPages(id,l.map((b,i)=>()=>{up.i=i+1;showScans();return b.small?b.b:Intake.shrink(b)}));
