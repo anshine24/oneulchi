@@ -3,8 +3,8 @@ const $=s=>document.querySelector(s), main=$('#main'), nav=$('#nav'), sheet=$('#
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const pad=n=>String(n).padStart(2,'0');
 // 하루는 새벽 4시에 바뀐다. 오늘이 며칠인지, 무슨 요일인지는 모두 today()로 정한다
-const today=()=>{const d=new Date();d.setHours(d.getHours()-4);return d};
-const day=(o=0)=>{const d=today();d.setDate(d.getDate()+o);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const today=(t=Date.now())=>{const d=new Date(t);d.setHours(d.getHours()-4);return d};
+const day=(o=0,t)=>{const d=today(t);d.setDate(d.getDate()+o);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
 const diff=d=>Math.round((new Date(d+'T00:00')-new Date(day()+'T00:00'))/864e5);
 const when=d=>{const n=diff(d);return n<0?-n+'일 지남':n===0?'오늘':n===1?'내일':n<7?n+'일 뒤':(+d.slice(5,7))+'월 '+(+d.slice(8))+'일'};
 const GAP=[1,3,7,14,30,60], KEY='oneulchi-local-1';
@@ -14,10 +14,10 @@ const P={home:'M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z',book:'M
 const ic=n=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
 
 // ── 상태 S와 저장 줄(rows) 사이의 변환 ──
-// 저장되는 것: mat 자료, memo 메모, rv 자료별 복습 기록(no는 틀려서 오답 복습에 나올 말), wo 날짜별 운동, log 날짜별 복습 기록, set 설정, now 바쁜 날 표시
+// 저장되는 것: mat 자료, memo 메모(x 글, t 내 생각, add 나중에 덧붙인 말, done 완료한 때, mat 노트로 보낸 자료), set:seen 메모를 다시 보여 준 날, rv 자료별 복습 기록(no는 틀려서 오답 복습에 나올 말), wo 날짜별 운동, log 날짜별 복습 기록, set 설정, now 바쁜 날 표시
 // scan이 붙은 mat 줄은 자료가 아니라, 글 칸에 넣으려고 찍은 사진이다. 집 PC가 읽어 주면 글만 옮기고 지운다
 // 읽기만 하는 것: note 자료별 요약노트(형식은 note.js), plan:main 운동 계획. 예전 사지선다의 quiz, q 줄은 읽지도 지우지도 않는다
-// 이 기기에만 남는 것: 적던 글(draft), 하던 복습(rev)과 오답 복습(qz), 주말 정리의 위치
+// 이 기기에만 남는 것: 적던 글(draft), 하던 복습(rev)과 오답 복습(qz)
 // plan:main은 앱이 읽기만 하는 운동 계획이다. order 순서대로 돌고, 거른 날이 있으면 다음 순서부터 잇는다. 계획이 없으면 data.js의 PLAN을 쓴다
 const didWo=w=>w.items.some(x=>x.sets.some(s=>s.ok));
 const planWos=S=>Object.values(S.wos).filter(w=>w.k&&didWo(w)).sort((a,b)=>a.d<b.d?-1:1);
@@ -30,7 +30,7 @@ const newWo=(d,S,k)=>{const sets=(p,n)=>({...p,sets:Array.from({length:n},()=>({
  if(!S.plan)return{d,feel:null,items:PLAN.map(p=>sets(p,3))};
  k=k||nextKey(S,d);const max=planStage(S,d).max||9;
  return padSets({d,k,feel:null,items:S.plan.days[k].map(({n:name,sets:c,...p})=>sets({n:name,...p},Math.min(c,max)))})};
-const SET={am:'08:00',pm:'21:00',sun:'10:00',week:'3',eq:['덤벨'],care:[]};
+const SET={am:'08:00',pm:'21:00',week:'3',eq:['덤벨'],care:[]};
 const seed=id=>MATS.find(m=>m.id===id);
 const local=()=>{try{return JSON.parse(localStorage.getItem(KEY))||{}}catch{return{}}};
 const byNew=(a,b)=>(b.at||0)-(a.at||0);
@@ -43,9 +43,9 @@ function fromRows(rows){
  return{gone,jobs,scans,plan:rows['plan:main']||null,mats:[...of('mat').filter(([k,v])=>!seed(k)&&!v.scan).map(([k,v])=>filled(v,jobs[k])).sort(byNew),...MATS.filter(m=>!gone.includes(m.id)).map(m=>({...m,...mr[m.id]}))],
   notes:Object.fromEntries(of('note')),rv:Object.fromEntries(of('rv').map(([k,v])=>[k,{...Note.blank(),...v}])),
   memos:of('memo').map(([,v])=>v).sort(byNew),wos:Object.fromEntries(of('wo')),logs:Object.fromEntries(of('log')),
-  set:{...SET,...rows['set:main']},busyOn:rows['now:day']?.busyOn||null}}
+  set:{...SET,...rows['set:main']},seen:{d:null,id:null,m:{},...rows['set:seen']},busyOn:rows['now:day']?.busyOn||null}}
 function toRows(S){
- const o={'set:main':S.set,'set:gone':{ids:S.gone},'now:day':{busyOn:S.busyOn}};
+ const o={'set:main':S.set,'set:gone':{ids:S.gone},'set:seen':S.seen,'now:day':{busyOn:S.busyOn}};
  S.mats.forEach(m=>o['mat:'+m.id]=seed(m.id)?{id:m.id,st:m.st}:m);
  S.scans.forEach(m=>o['mat:'+m.id]=m);
  S.memos.forEach(m=>o['memo:'+m.id]=m);
@@ -57,12 +57,15 @@ function toRows(S){
 const defaults=()=>{const s=fromRows({});s.wos[day()]=newWo(day(),S);return toRows(s)};
 // 지워도 되는 줄은 직접 만든 메모와 자료뿐이다. 기록은 화면에서 사라져도 지우지 않는다
 const removable=id=>id.startsWith('memo:')||(id.startsWith('mat:')&&!seed(id.slice(4)));
-// 두 기기가 같은 날 풀이 기록을 남기면 합친다
-const merge=(id,theirs,mine)=>id.startsWith('log:')&&theirs?.a?{a:[...theirs.a.filter(t=>!mine.a.some(m=>m.k===t.k)),...mine.a]}:mine;
+// 두 기기가 같은 날 풀이 기록을 남기면 합친다. 메모를 보여 준 날도 합치고, 같은 날 서로 다른 메모를 골랐으면 먼저 저장된 쪽을 따른다
+const mergeSeen=(a,b)=>{const m={...a.m};for(const k in b.m)if(!(m[k]>b.m[k]))m[k]=b.m[k];
+ if(a.d===b.d&&a.id!==b.id){if(a.m[b.id])m[b.id]=a.m[b.id];else delete m[b.id]}
+ return{...(a.d>=b.d?a:b),m}};
+const merge=(id,theirs,mine)=>id==='set:seen'&&theirs?.m?mergeSeen(theirs,mine):id.startsWith('log:')&&theirs?.a?{a:[...theirs.a.filter(t=>!mine.a.some(m=>m.k===t.k)),...mine.a]}:mine;
 
 let ex=null; // 지금 보이는 상황 연습
 let S=null,store=null,link={s:'loading',at:null};
-const keep=()=>({draft:S?.draft||local().draft||{},rev:S?S.rev:local().rev||null,qz:S?S.qz:local().qz||null,tidy:S?.tidy||local().tidy||null});
+const keep=()=>({draft:S?.draft||local().draft||{},rev:S?S.rev:local().rev||null,qz:S?S.qz:local().qz||null});
 const save=()=>{if(!S)return;try{localStorage.setItem(KEY,JSON.stringify(keep()))}catch{}
  store?.save(toRows(S),defaults(),removable)};
 const roll=()=>{if(!S.wos[day()])S.wos[day()]=newWo(day(),S);padSets(S.wos[day()])};
@@ -99,12 +102,23 @@ const vidLink=x=>x.vid?`<a class="vid" href="https://youtu.be/${encodeURICompone
 const ro=t=>{const c=(String(t).charCodeAt(String(t).length-1)-0xac00)%28;return t+(c>0&&c!==8?'으로':'로')};
 const woProg=()=>{const a=woItems().flatMap(woSets);return[a.filter(s=>s.ok).length,a.filter(s=>s.ok||!s.opt).length]};
 const live=()=>S.rev?.now&&S.mats.find(m=>m.id===S.rev.m&&stat(m)==='ready');
-const memoLi=m=>`<li><div class="row"><button class="ck" role="checkbox" aria-checked="${!!m.done}" aria-label="${esc(m.t)} 완료" data-a="done" data-v="${m.id}"><i>${ic('check')}</i></button>
- <button class="g ${m.done?'off':''}" data-a="memo" data-v="${m.id}">${esc(m.t)}</button>${m.d&&!m.done?`<span class="tag ${diff(m.d)<0?'r':diff(m.d)===0?'y':''}">${when(m.d)}</span>`:''}</div></li>`;
+// 메모를 "오늘"에 다시 보여 주는 때: 적은 날부터 3일, 1주, 2주, 한 달, 그 뒤로는 한 달마다. 하루 한 장이고 오래 밀린 것부터 나온다
+// 늦게 보여 준 메모가 며칠 만에 또 나오지 않도록, 본 날에서 3일이 안 된 차례는 건너뛴다
+const AGAIN=[3,7,14,30];
+const span=(a,b)=>Math.round((new Date(b+'T00:00')-new Date(a+'T00:00'))/864e5);
+const memoDue=m=>{const w=day(0,m.at),l=S.seen.m[m.id],min=l?span(w,l)+3:0;let n=AGAIN.find(x=>x>=min);if(!n)n=Math.ceil(min/30)*30;return day(n,m.at)};
+const pickMemo=()=>{if(S.seen.d===day())return;
+ const m=S.memos.filter(m=>!m.done&&m.at&&memoDue(m)<=day()).sort((a,b)=>memoDue(a)<memoDue(b)?-1:memoDue(a)>memoDue(b)?1:a.at-b.at)[0];
+ if(m)S.seen={d:day(),id:m.id,m:{...S.seen.m,[m.id]:day()}}};
+const todayMemo=()=>S.seen.d===day()?S.memos.find(m=>m.id===S.seen.id&&!m.done):null;
+const ago=m=>{const n=span(day(0,m.at),day());return n>0?n+'일 전':'오늘'};
+const addLi=a=>`<p class="more"><small>${+a.d.slice(5,7)}월 ${+a.d.slice(8)}일</small><span class="pre">${esc(a.t)}</span></p>`;
+const memoLi=m=>`<li><div class="row mm"><button class="ck" role="checkbox" aria-checked="${!!m.done}" aria-label="${esc((m.t||m.x).slice(0,40))} 완료" data-a="done" data-v="${m.id}"><i>${ic('check')}</i></button>
+ <button class="g ${m.done?'dim':''}" data-a="memo" data-v="${m.id}">${m.t?`<span class="cl2">${esc(m.t)}</span>`:''}${m.x?`<span class="cl2 ${m.t?'s':''}">${esc(m.x)}</span>`:''}<small>${ago(m)}${m.add?.length?` · 덧붙인 말 ${m.add.length}개`:''}</small></button></div></li>`;
 
 const V={
 today(){
- const l=left(),n=l.length,go=live(),wn=qlive()?S.qz.l.length-S.qz.i:wrong().length,any=solved()||drilled(),wb=c=>`<button class="btn ${c}" data-a="drill">${qlive()?'오답 이어서 풀기':'오답 복습'}${c==='y'?'':` ${wn}개`}</button>`,[a,b]=woProg(),nw=S.mats.filter(m=>stat(m)==='new'),d=today(),td=S.memos.filter(m=>m.d&&m.d<=day());
+ const l=left(),n=l.length,go=live(),wn=qlive()?S.qz.l.length-S.qz.i:wrong().length,any=solved()||drilled(),wb=c=>`<button class="btn ${c}" data-a="drill">${qlive()?'오답 이어서 풀기':'오답 복습'}${c==='y'?'':` ${wn}개`}</button>`,[a,b]=woProg(),nw=S.mats.filter(m=>stat(m)==='new'),d=today(),mm=todayMemo();
  return `<div class="hero"><div class="w"><div class="row sp"><h2>${d.getMonth()+1}월 ${d.getDate()}일 ${'일월화수목금토'[d.getDay()]}요일</h2><button class="ic" data-a="settings" aria-label="설정">${ic('gear')}</button></div>
  ${go?`<div class="big"><b>${S.rev.now.length-S.rev.open.length}</b>개 남음</div><p>${esc(go.t)}, 보던 곳부터 이어집니다.</p><button class="btn y" data-a="note" data-v="${go.id}">이어서 복습</button>`
  :n?`<div class="big"><b>${n}</b>장 복습</div><p>${l.map(m=>esc(m.t)).join(', ')}</p><button class="btn y" data-a="review" data-v="${l[0].id}">복습 시작</button>`
@@ -114,10 +128,11 @@ today(){
  ${(go||n)&&wn?`<div style="margin-top:8px">${wb('q')}</div>`:''}<button class="sw" role="switch" aria-checked="${isBusy()}" data-a="busy"><i></i><span>바쁜 날 <small>복습 1장, 운동 10분</small></span></button></div></div>
  <div class="w">${nw.map(m=>`<section class="sec row"><div class="g"><h2>${esc(m.t)}</h2><p class="s">${esc(m.w)}</p></div><button class="lk" data-a="note" data-v="${m.id}">읽어 보기</button></section>`).join('')}
  <section class="sec row wo"><div class="g"><h2>${woName()}</h2><p class="s">${W().feel?'기록을 마쳤어요.':a?`${b}세트 중 ${a}세트 완료`:(restDay()?'오늘은 쉬는 날이에요. 하고 싶으면 해도 됩니다.':woItems().map(x=>esc(x.n)).join(', '))}</p></div><button class="lk" data-a="go" data-v="workout">${W().feel?'기록 보기':a?'이어서':'운동하기'}</button></section>
- <section class="sec"><h2>오늘 할 일</h2>${td.length?`<ul>${td.map(memoLi).join('')}</ul>`:'<p class="empty">오늘이 기한인 일이 없어요.</p>'}</section>
+ ${mm?`<section class="sec again"><div class="row sp"><h2>지난 메모</h2><span class="s">${ago(mm)}</span></div><button class="body" data-a="memo" data-v="${mm.id}">${mm.x?`<span class="ctx"><span class="pre cl6">${esc(mm.x)}</span></span>`:''}${mm.t?`<span class="pre cl6">${esc(mm.t)}</span>`:''}</button>${(mm.add||[]).slice(-3).map(addLi).join('')}
+ <div class="two"><button class="btn q" data-a="say" data-v="${mm.id}">한마디 더 적기</button><button class="btn q" data-a="done" data-v="${mm.id}">완료</button></div></section>`:''}
  <p class="s" style="padding-bottom:20px"><span data-link class="link"></span></p></div>`},
 learn(){return `<div class="w"><div class="top"><h1>자료</h1><button class="lk" data-a="add" data-v="yt">자료 담기</button></div>
- <input id="find" type="search" placeholder="제목으로 찾기" aria-label="제목으로 찾기" value="${esc(S.draft.find)}">${scanCard()}<ul id="mats">${matList()}</ul></div>`},
+ <input id="find" type="search" placeholder="제목으로 찾기" aria-label="제목으로 찾기" value="${esc(S.draft.find)}"><ul id="mats">${matList()}</ul></div>`},
 note(){
  const v=S.rev,m=S.mats.find(x=>x.id===v?.m),n=m&&S.notes[m.id];if(!n)return V.learn();
  const rv=S.rv[m.id]||Note.blank(),st=stat(m),rest=v.now?v.now.length-v.open.length:0,e=v.end;
@@ -150,26 +165,16 @@ workout(){
  ${w.feel?'':`<section class="sec"><h2>오늘 운동은 어땠나요?</h2><p class="s">${b}세트 중 ${a}세트 완료</p><div class="feel">${[['easy','쉬움'],['ok','적당'],['hard','힘듦']].map(f=>`<button class="btn q" data-a="feel" data-v="${f[0]}" ${a?'':'disabled'}>${f[1]}</button>`).join('')}</div></section>`}
  <section class="sec"><h2>지난 운동</h2>${past().length?`<ul>${past().map(w=>`<li><div class="row"><div class="g"><h3>${w.items.map(x=>esc(x.n)).join(', ')}</h3><small>${when(w.d)==='오늘'?'오늘':`${+w.d.slice(5,7)}월 ${+w.d.slice(8)}일`} · ${w.items.flatMap(x=>x.sets).filter(s=>s.ok).length}세트</small></div><span class="tag">${{easy:'쉬움',ok:'적당',hard:'힘듦'}[w.feel]||'마무리 전'}</span></div></li>`).join('')}</ul>`:'<p class="empty">아직 지난 기록이 없어요.</p>'}</section></div>`},
 memo(){
- const o=S.memos.filter(m=>!m.done),A=o.filter(m=>m.d).sort((a,b)=>a.d<b.d?-1:1),B=o.filter(m=>!m.d&&!m.keep),C=o.filter(m=>m.keep),D=S.memos.filter(m=>m.done);
- const sec=(t,l)=>l.length?`<section class="sec"><h2>${t}</h2><ul>${l.map(memoLi).join('')}</ul></section>`:'';
- return `<div class="w"><div class="top"><h1>메모</h1></div><form data-f="quick" class="row"><input id="quick" placeholder="기억해 둘 일" aria-label="기억해 둘 일" value="${esc(S.draft.quick)}"><button class="btn" style="width:auto;flex:none">추가</button></form>
- ${B.length?`<div class="card row" style="margin-top:20px"><div class="g"><h2>주말 정리</h2><p class="s">날짜 없는 메모 ${B.length}개를 한 장씩 봅니다.</p></div><button class="lk" data-a="tidy">해보기</button></div>`:''}
- ${sec('날짜 있음',A)}${sec('날짜 없음',B)}${sec('보관',C)}${sec('완료',D)}${S.memos.length?'':'<p class="empty">아직 메모가 없어요. 위에 한 줄 적어 보세요.</p>'}</div>`},
-tidy(){
- const t=S.tidy||{ids:[],i:0},m=S.memos.find(x=>x.id===t.ids[t.i]);
- const head=`<div class="top"><h1>주말 정리</h1><button class="ic" data-a="go" data-v="memo" aria-label="닫기">${ic('x')}</button></div>`;
- if(!m)return `<div class="w">${head}<div class="card"><h2>메모 정리를 마쳤어요</h2><p>${t.ids.length}개를 확인했습니다.</p></div><section class="sec"><h2>최근 7일</h2><div class="sc"><div><b>${week()[0]}</b><small>복습한 노트</small></div><div><b>${week()[1]}</b><small>떠올린 비율</small></div><div><b>${week()[2]}</b><small>운동 횟수</small></div></div></section><button class="btn" data-a="go" data-v="memo">메모로 돌아가기</button></div>`;
- return `<div class="w">${head}<p class="s">${t.i+1} / ${t.ids.length}</p><div class="tidy"><h2>${esc(m.t)}</h2><small>${m.late>=3?`${m.late}주째 미뤘어요. 정말 할 일인가요?`:'날짜가 없는 메모'}</small></div>
- <label class="f" for="tdate">언제 할까요?<input type="date" id="tdate" min="${day()}" value="${day(3)}"></label>
- <div class="acts"><button class="btn" data-a="td" data-v="date">이 날짜로 정하기</button><div class="two"><button class="btn q" data-a="td" data-v="done">완료했어요</button><button class="btn q" data-a="td" data-v="keep">보관</button><button class="btn q" data-a="td" data-v="later">다음 주에 다시</button><button class="btn q" data-a="td" data-v="del" style="color:var(--red)">삭제</button></div></div></div>`}
+ const at=m=>m.done===true?m.at:m.done,A=S.memos.filter(m=>!m.done),D=S.memos.filter(m=>m.done).sort((a,b)=>at(b)-at(a));
+ return `<div class="w"><div class="top"><h1>메모</h1><button class="lk" data-a="add" data-v="txt">글과 함께 적기</button></div><form data-f="quick" class="row"><input id="quick" placeholder="떠오른 생각" aria-label="떠오른 생각" value="${esc(S.draft.quick)}"><button class="btn" style="width:auto;flex:none">추가</button></form>${scanCard()}
+ ${A.length?`<ul style="margin-top:14px">${A.map(memoLi).join('')}</ul>`:`<p class="empty">${D.length?'남은 메모가 없어요.':'아직 메모가 없어요. 위에 한 줄 적어 보세요.'}</p>`}
+ ${D.length?`<section class="sec"><h2>완료 ${D.length}</h2><ul>${D.map(memoLi).join('')}</ul></section>`:''}</div>`}
 };
 // 준비운동과 오늘 할 묶음 고르기
 const planTop=w=>`<div class="chips">${S.plan.order.map(k=>`<button data-a="day" data-v="${esc(k)}" aria-pressed="${w.k===k}">${esc(k)}</button>`).join('')}</div>
  <p class="s" style="margin-top:12px">${restDay()?'오늘은 쉬는 날이에요. 하고 싶으면 해도 됩니다. ':''}${esc(planStage(S,day()).t)}</p>
  <section class="sec"><h2>${esc(S.plan.warm.t)}</h2>${S.plan.warm.items.map(x=>`<p class="how">${esc(x.n)}</p>${vidLink(x)}`).join('')}<p class="s" style="margin-top:14px">${esc(S.plan.note)}</p></section>`;
 const past=()=>Object.values(S.wos).filter(w=>w.d<day()&&w.items.some(x=>x.sets.some(s=>s.ok))).sort((a,b)=>a.d<b.d?1:-1).slice(0,10);
-const week=()=>{const f=day(-6),l=Object.keys(S.logs).filter(d=>d>=f).flatMap(d=>S.logs[d].a).filter(x=>x.r==='note'),n=l.length,sum=k=>l.reduce((a,x)=>a+x[k],0);
- return[n,n?Math.round((1-sum('miss')/(sum('n')||1))*100)+'%':'–',Object.values(S.wos).filter(w=>w.d>=f&&w.feel).length]};
 function drillEnd(z){
  const bad=z.l.filter((c,i)=>z.log[i]!==0),row=c=>{const q=Note.ask(S.notes[c.m]||{b:[]},c.k);return q?`<li style="padding-block:14px"><small>${q.h||esc(S.mats.find(m=>m.id===c.m)?.t)}</small><p>${q.full}</p></li>`:''};
  return `<div class="w"><div class="top"><h1>${z.l.length}개 중 ${z.l.length-bad.length}개를 맞혔어요</h1><button class="ic" data-a="finish" aria-label="닫기">${ic('x')}</button></div>${bad.length?`<section class="sec"><h2>내일 다시 나올 말</h2><ul>${bad.map(row).join('')}</ul></section>`:''}</div><div class="foot"><div class="w"><button class="btn" data-a="finish">오늘 화면으로</button></div></div>`}
@@ -185,8 +190,8 @@ const wall=()=>`<div class="w"><div class="top"><h1>오늘치</h1></div>${link.s
 function render(){
  if(!S){main.innerHTML=wall();nav.hidden=true;return}
  const f=document.activeElement,fid=main.contains(f)&&f.id,sel=fid&&f.type!=='date'?f.selectionStart:null;
- roll();const v=view(),y=main.scrollTop,same=cur===v,fold=same&&!!main.querySelector('details[open]');main.innerHTML=V[v]();if(fold)main.querySelector('details').open=true;main.scrollTop=same?y:0;cur=v;
- nav.hidden=['note','drill','tidy'].includes(v);
+ roll();const v=view();if(v==='today')pickMemo();const y=main.scrollTop,same=cur===v,fold=same&&!!main.querySelector('details[open]');main.innerHTML=V[v]();if(fold)main.querySelector('details').open=true;main.scrollTop=same?y:0;cur=v;
+ nav.hidden=['note','drill'].includes(v);
  nav.innerHTML=`<div>${NAV.map(n=>n[0]==='add'?`<button class="add" data-a="add" data-v="yt" aria-label="담기">${ic('plus')}</button>`:`<button data-a="go" data-v="${n[0]}" ${v===n[0]?'aria-current="page"':''}>${ic(n[2])}${n[1]}</button>`).join('')}</div>`;showLink();
  if(fid&&document.activeElement?.id!==fid){const n=document.getElementById(fid);if(n){n.focus({preventScroll:true});if(sel!=null)try{n.setSelectionRange(sel,sel)}catch{}}}
  save()}
@@ -195,7 +200,7 @@ const go=v=>{if(location.hash!=='#'+v)try{history.pushState(null,'','#'+v)}catch
 const open=h=>{sheet.innerHTML=h;if(!sheet.open)sheet.showModal();sheet.scrollTop=0;showLink()};
 const head=t=>`<div class="row sp"><h2>${t}</h2><button class="ic" data-a="close" aria-label="닫기">${ic('x')}</button></div>`;
 
-const KIND=[['yt','유튜브'],['pic','책 사진'],['txt','글'],['memo','메모']];
+const KIND=[['yt','유튜브'],['pic','책 사진'],['txt','메모']];
 const {picks,camera,sendScan,shootScan,pickScan,dropScan,showScans,scanBox,scanWait,scanCard,scanS}=makeScan({S:()=>S,store:()=>store,$,sheet,esc,toast,save,addSheet});
 let photos=[],sending=false;
 const addPhotos=l=>{const a=[...l].slice(0,Intake.MAX-photos.length);for(const b of a)photos.push({b,u:URL.createObjectURL(b)});addSheet('pic');if(a.length<l.length)toast(`${Intake.MAX}장까지만 담을 수 있어 나머지 사진은 뺐어요`)};
@@ -209,9 +214,8 @@ function addSheet(k){const d=S.draft;
  open(`${head('담기')}<div class="chips">${KIND.map(x=>`<button data-a="add" data-v="${x[0]}" aria-pressed="${k===x[0]}">${x[1]}</button>`).join('')}</div><form data-f="add" data-k="${k}">
  ${k==='yt'?`<label class="f" for="url">영상 링크<input id="url" inputmode="url" placeholder="https://youtu.be/..." value="${esc(d.url)}"></label><p class="s" style="margin-top:6px">집 PC가 자막을 뽑아 요약노트를 만듭니다. 유튜브의 공유 버튼에서 오늘치를 골라도 담겨요.</p>`
  :k==='pic'?`${photos.length?`<div class="shots">${photos.map((p,i)=>`<div><img src="${p.u}" alt="${i+1}번째 사진" loading="lazy" decoding="async"><button type="button" class="ic" data-a="unphoto" data-v="${i}" aria-label="${i+1}번째 사진 빼기">${ic('x')}</button></div>`).join('')}</div>`:''}${picks('photo',photos.length?'이어서 찍기':'바로 찍기')}<p class="s" style="margin-top:10px">읽는 순서대로 담아 주세요. 한 노트에 ${Intake.MAX}장까지 되고, 20장 안쪽이 알맞아요.</p>`
- :k==='txt'?`<label class="f" for="body">배운 내용<textarea id="body" data-scan maxlength="50000" placeholder="붙여 넣거나 직접 적으세요">${esc(d.body)}</textarea></label>${scanBox()}`
- :`<label class="f" for="mt">기억해 둘 일<input id="mt" value="${esc(d.mt)}"></label><label class="f" for="md">날짜 <span class="s">없으면 주말 정리에서 다시 봅니다</span><input type="date" id="md" value="${esc(d.md)}"></label>`}
- ${k==='memo'?'':`<label class="f" for="title">제목<input id="title" value="${esc(d.title)}"></label>`}${k==='yt'||k==='pic'?`<label class="f" for="note">꼭 기억할 것 <span class="s">선택</span><textarea id="note" maxlength="20000" placeholder="적어 두면 노트에 꼭 넣습니다">${esc(d.note)}</textarea></label>`:''}
+ :k==='txt'?`<label class="f" for="body">글 <span class="s">없어도 돼요</span><textarea id="body" data-scan maxlength="50000" placeholder="붙여 넣거나 직접 적으세요">${esc(d.body)}</textarea></label>${scanBox()}<label class="f" for="cm">내 생각<textarea id="cm" maxlength="5000" placeholder="이런 거 해 보고 싶다">${esc(d.cm)}</textarea></label>`:''}
+ ${k==='txt'?'':`<label class="f" for="title">제목<input id="title" value="${esc(d.title)}"></label>`}${k==='yt'||k==='pic'?`<label class="f" for="note">꼭 기억할 것 <span class="s">선택</span><textarea id="note" maxlength="20000" placeholder="적어 두면 노트에 꼭 넣습니다">${esc(d.note)}</textarea></label>`:''}
  <div class="acts"><button class="btn" ${sending?'disabled':''}>${sending?'사진 올리는 중':'담기'}</button></div></form>`)}
 
 const ACT={
@@ -276,15 +280,19 @@ const ACT={
  plan(){if(S.plan)return planSheet();const c=(k,l,m)=>`<div class="chips">${l.map(x=>`<button data-a="opt" data-v="${k},${x}" aria-pressed="${m?S.set[k].includes(x):S.set[k]===x}">${x}${k==='week'?'회':''}</button>`).join('')}</div>`;
   open(`${head('운동 계획 설정')}<h3 style="margin-top:16px">일주일에 몇 번</h3>${c('week',['2','3','4','5'])}<h3 style="margin-top:18px">쓸 수 있는 장비</h3>${c('eq',['맨몸만','덤벨','밴드','헬스장'],1)}<h3 style="margin-top:18px">조심할 부위</h3>${c('care',['무릎','허리','어깨','손목'],1)}<p class="s" style="margin-top:18px">고른 값은 저장되지만 운동 목록은 아직 바뀌지 않습니다.</p><div class="acts"><button class="btn" data-a="close">저장</button></div>`)},
  opt(v){const[k,x]=v.split(',');if(k==='week')S.set.week=x;else{const a=S.set[k];S.set[k]=a.includes(x)?a.filter(y=>y!==x):[...a,x]}render();ACT.plan()},
- done(v){const m=S.memos.find(x=>x.id===v);m.done=!m.done;render()},
- memo(v){const m=S.memos.find(x=>x.id===v);open(`${head('메모 고치기')}<form data-f="edit" data-k="${v}"><label class="f" for="et">내용<input id="et" value="${esc(m.t)}"></label><label class="f" for="ed">날짜<input type="date" id="ed" value="${esc(m.d)}"></label><div class="acts"><button class="btn">저장</button><button type="button" class="btn q" data-a="delmemo" data-v="${v}" style="color:var(--red)">삭제</button></div></form>`)},
+ done(v){const m=S.memos.find(x=>x.id===v);sheet.open&&sheet.close();if(m.done){delete m.done;render()}else withUndo('완료로 옮겼어요',()=>{m.done=Date.now()})},
+ memo(v){const m=S.memos.find(x=>x.id===v),mat=m.mat&&S.mats.find(x=>x.id===m.mat),n=memoDue(m);
+  open(`${head('메모')}<p class="s">${ago(m)}${m.done||!m.at?'':` · ${n<=day()?'곧':when(n)} 오늘 화면에 다시 나와요`}</p>${m.x?`<div class="ctx pre">${esc(m.x)}</div>`:''}${m.t?`<p class="pre" style="margin-top:14px">${esc(m.t)}</p>`:''}${(m.add||[]).map(addLi).join('')}
+  <form data-f="say" data-k="${v}"><label class="f" for="say">한마디 더<textarea id="say" maxlength="2000"></textarea></label><div class="acts"><button class="btn">덧붙이기</button></div></form>
+  <div class="two" style="margin-top:8px"><button class="btn q" data-a="done" data-v="${v}">${m.done?'완료 취소':'완료'}</button><button class="btn q" data-a="editmemo" data-v="${v}">고치기</button>${mat?`<button class="btn q" data-a="mat" data-v="${esc(mat.id)}">자료 보기</button>`:m.x?`<button class="btn q" data-a="tomat" data-v="${v}">노트로 만들기</button>`:''}<button class="btn q" data-a="delmemo" data-v="${v}" style="color:var(--red)">삭제</button></div>`)},
+ say(v){ACT.memo(v);$('#say').focus()},
+ editmemo(v){const m=S.memos.find(x=>x.id===v);
+  open(`${head('메모 고치기')}<form data-f="edit" data-k="${v}"><label class="f" for="ex">글<textarea id="ex" rows="6" maxlength="50000">${esc(m.x)}</textarea></label><label class="f" for="et">내 생각<textarea id="et" maxlength="5000">${esc(m.t)}</textarea></label>${(m.add||[]).map((a,i)=>`<label class="f" for="ea${i}">덧붙인 말 <span class="s">${+a.d.slice(5,7)}월 ${+a.d.slice(8)}일, 비우면 지워져요</span><textarea id="ea${i}" maxlength="2000">${esc(a.t)}</textarea></label>`).join('')}<div class="acts"><button class="btn">저장</button></div></form>`)},
+ // 메모는 그대로 두고 글만 자료로 보낸다. 내 생각은 외울 근거가 아니라서 넘기지 않는다
+ tomat(v){sheet.close();withUndo('집 PC가 노트를 만듭니다. 자료에서 볼 수 있어요',()=>{const m=S.memos.find(x=>x.id===v),id='n'+Date.now();newMat({id,k:'txt',body:m.x});m.mat=id})},
  delmemo(v){sheet.close();withUndo('메모를 삭제했어요',()=>{S.memos=S.memos.filter(m=>m.id!==v)})},
- tidy(){S.tidy={i:0,ids:S.memos.filter(m=>!m.done&&!m.d&&!m.keep).map(m=>m.id)};go('tidy')},
- td(v){const t=S.tidy,m=S.memos.find(x=>x.id===t.ids[t.i]),d=$('#tdate').value;if(v==='date'&&!d)return toast('날짜를 골라 주세요');
-  withUndo({date:'날짜를 정했어요',done:'완료했어요',keep:'보관했어요',later:'다음 주에 다시 볼게요',del:'삭제했어요'}[v],()=>{
-  if(v==='date')m.d=d;if(v==='done')m.done=true;if(v==='keep')m.keep=true;if(v==='later')m.late=(m.late||0)+1;if(v==='del')S.memos=S.memos.filter(x=>x!==m);S.tidy.i++})},
  settings(){const f=(k,t)=>`<label class="f" for="s-${k}">${t}<input type="time" id="s-${k}" data-set="${k}" value="${esc(S.set[k])}"></label>`;
-  open(`${head('설정')}<div class="card row" style="margin-top:14px"><div class="g"><h3>내 기록</h3><p class="s">GitHub 계정 ${esc(store?.account())}로 로그인되어 있고, 본인만 볼 수 있어요.</p><span data-link class="link"></span></div><button class="lk" data-a="resave">다시 저장</button></div><h3 style="margin-top:22px">알림 시간</h3>${f('am','아침, 오늘 할 것')}${f('pm','저녁, 남은 것이 있을 때만')}${f('sun','일요일, 메모 정리')}<p class="s" style="margin-top:14px">시간만 저장되고, 실제 알림은 뒤 단계에서 연결합니다.</p><div class="acts"><button class="btn" data-a="close">저장</button><button class="btn q" data-a="logout">로그아웃</button></div>`)},
+  open(`${head('설정')}<div class="card row" style="margin-top:14px"><div class="g"><h3>내 기록</h3><p class="s">GitHub 계정 ${esc(store?.account())}로 로그인되어 있고, 본인만 볼 수 있어요.</p><span data-link class="link"></span></div><button class="lk" data-a="resave">다시 저장</button></div><h3 style="margin-top:22px">알림 시간</h3>${f('am','아침, 오늘 할 것')}${f('pm','저녁, 남은 것이 있을 때만')}<p class="s" style="margin-top:14px">시간만 저장되고, 실제 알림은 뒤 단계에서 연결합니다.</p><div class="acts"><button class="btn" data-a="close">저장</button><button class="btn q" data-a="logout">로그아웃</button></div>`)},
  async login(){if(!await store?.login())toast('로그인 화면을 열지 못했어요. 다시 눌러 주세요')},
  logout(){if(store.unsent())return toast('아직 저장 중인 기록이 있어요. 저장된 뒤 로그아웃해 주세요');sheet.close();store.logout()},
  resave(){store?.retry()?0:toast('지금은 저장소에 연결할 수 없어요')}
@@ -307,32 +315,34 @@ async function takeShared(){const x=await Intake.shared().catch(()=>null);if(!x|
  withUndo('담았어요. 집 PC가 노트를 만듭니다',()=>newMat({id:'n'+Date.now(),k:'yt',note:'',vid}))}
 const SUBMIT={
  quick(){const t=$('#quick').value.trim();if(!t)return;S.memos.unshift({id:'n'+Date.now(),at:Date.now(),t});S.draft.quick='';render();$('#quick').focus()},
- edit(k){const t=$('#et').value.trim();if(!t)return toast('내용을 적어 주세요');const m=S.memos.find(x=>x.id===k);m.t=t;m.d=$('#ed').value||undefined;sheet.close();render()},
+ say(k){const t=$('#say').value.trim(),m=S.memos.find(x=>x.id===k);if(!t)return toast('덧붙일 말을 적어 주세요');if(!m)return toast('이미 지워진 메모예요');(m.add||=[]).push({d:day(),t});sheet.close();render();toast('덧붙였어요')},
+ edit(k){const x=$('#ex').value.trim(),t=$('#et').value.trim(),m=S.memos.find(x=>x.id===k);if(!x&&!t)return toast('글이나 생각을 적어 주세요');if(!m)return toast('이미 지워진 메모예요');
+  m.x=x||undefined;m.t=t;if(m.add)m.add=m.add.map((a,i)=>({...a,t:$('#ea'+i)?$('#ea'+i).value.trim():a.t})).filter(a=>a.t);sheet.close();render()},
  async add(k){const g=i=>($('#'+i)?.value||'').trim();
-  if(k==='memo'){if(!g('mt'))return toast('기억해 둘 일을 적어 주세요');S.memos.unshift({id:'n'+Date.now(),at:Date.now(),t:g('mt'),d:g('md')||undefined})}
+  if(k==='txt'){if(scanWait())return toast('아직 찍은 글을 읽는 중이에요. 닫아 두었다가 이어서 담아도 됩니다');if(!g('body')&&!g('cm'))return toast('글이나 생각을 적어 주세요');S.memos.unshift({id:'n'+Date.now(),at:Date.now(),x:g('body')||undefined,t:g('cm')})}
   else{if(sending)return;const vid=Intake.vid(g('url')),id='n'+Date.now();let pages;
-   if(k==='yt'&&!vid)return toast('유튜브 영상 링크를 넣어 주세요');if(k==='pic'&&!photos.length)return toast('사진을 골라 주세요');if(k==='txt'&&scanWait())return toast('아직 찍은 글을 읽는 중이에요. 닫아 두었다가 이어서 담아도 됩니다');if(k==='txt'&&!g('body'))return toast('배운 내용을 적어 주세요');
+   if(k==='yt'&&!vid)return toast('유튜브 영상 링크를 넣어 주세요');if(k==='pic'&&!photos.length)return toast('사진을 골라 주세요');
    if(k==='yt'&&S.mats.some(m=>m.vid===vid))return toast('이미 담은 영상이에요');
-   const t=g('title'),note=g('note'),body=g('body');
+   const t=g('title'),note=g('note');
    if(k==='pic'){sending=true;addSheet('pic');
     try{pages=await store.putPages(id,photos.map((p,i)=>()=>{const b=$('#sheet .acts .btn');if(b)b.textContent=`사진 올리는 중 ${i+1}/${photos.length}`;return p.small?p.b:Intake.shrink(p.b)}))}catch{sending=false;addSheet('pic');return toast('사진을 올리지 못했어요. 연결을 확인하고 다시 눌러 주세요')}
     sending=false;photos.forEach(p=>URL.revokeObjectURL(p.u));photos=[]}
-   newMat({id,k,t,note,body,vid,pages})}
-  S.draft={};sheet.close();go(k==='memo'?'memo':'learn');toast('담았어요')},
+   newMat({id,k,t,note,vid,pages})}
+  S.draft={};sheet.close();go(k==='txt'?'memo':'learn');toast('담았어요')},
  check(v){const m=S.mats.find(x=>x.id===v),l=S.jobs[v].pages.map((_,i)=>$('#pg'+i).value.trim());if(!l.some(Boolean))return toast('글이 비어 있어요');
   m.read=l;m.ask++;sheet.close();render();toast('집 PC에 맡겼어요')},
  redo(v){const m=S.mats.find(x=>x.id===v),t=$('#more').value.trim();if(!t)return toast('고칠 점을 적어 주세요');m.more=[...(m.more||[]),t].slice(-5);m.ask++;sheet.close();render();toast('집 PC에 맡겼어요')}
 };
 document.addEventListener('click',e=>{if(!S&&!e.target.closest('[data-a=login]'))return;if(e.target===sheet)return sheet.close();const b=e.target.closest('[data-a]');if(b&&!b.disabled)ACT[b.dataset.a](b.dataset.v)});
 document.addEventListener('submit',e=>{e.preventDefault();SUBMIT[e.target.dataset.f](e.target.dataset.k)});
-document.addEventListener('input',e=>{if(!S)return;const t=e.target;if(t.dataset.set)S.set[t.dataset.set]=t.value;else if(['find','quick','url','body','title','note','mt','md'].includes(t.id))S.draft[t.id]=t.value;if(t.id==='find')$('#mats').innerHTML=matList();save()});
+document.addEventListener('input',e=>{if(!S)return;const t=e.target;if(t.dataset.set)S.set[t.dataset.set]=t.value;else if(['find','quick','url','body','title','note','cm'].includes(t.id))S.draft[t.id]=t.value;if(t.id==='find')$('#mats').innerHTML=matList();save()});
 document.addEventListener('change',e=>{const to=e.target.dataset.to,l=[...e.target.files||[]];if(!to||!l.length)return;if(to==='photo')return addPhotos(l);pickScan(l);e.target.value=''});
 sheet.addEventListener('close',()=>document.body.append(toastEl));
 addEventListener('hashchange',()=>{sheet.open&&sheet.close();render()});
 render();
 Store.connect({merge,
  onData(rows){if(!rows){S=null;cur='';sheet.open&&sheet.close();return}const k=keep(),first=!S;const had=S?.scans.filter(x=>scanS(x)==='wait').map(x=>x.id)||[];S={...fromRows(rows),...k};if(first){cur='';setTimeout(takeShared)}render();
-  if($('#scans'))showScans();else if(S.scans.some(x=>had.includes(x.id)&&scanS(x)==='ok'))toast('찍은 글을 다 읽었어요. 자료에서 이어서 담아 주세요')},
+  if($('#scans'))showScans();else if(S.scans.some(x=>had.includes(x.id)&&scanS(x)==='ok'))toast('찍은 글을 다 읽었어요. 메모에서 이어서 담아 주세요')},
  onState(l){const was=link.s;link=l;showLink();if(!S)render();else if(l.s==='error'&&was!=='error')toast('저장하지 못했어요. 연결을 확인해 주세요')}
 }).then(s=>{store=s;save()});
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});

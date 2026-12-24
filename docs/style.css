@@ -45,7 +45,12 @@ li>.row{padding-block:8px;width:100%;min-height:60px}
 .ck i{width:26px;height:26px;border:2px solid var(--sub);border-radius:8px;display:grid;place-items:center}
 .ck svg{width:18px;height:18px;stroke-width:3;display:none}
 .ck[aria-checked=true] i{background:var(--sel);border-color:var(--selLine);color:var(--selLine)}.ck[aria-checked=true] svg{display:block}
-.off{text-decoration:line-through;color:var(--sub)}
+/* 메모. cl은 긴 글을 몇 줄까지만 보인다 */
+.pre{white-space:pre-wrap}.dim{color:var(--sub)}
+.cl2,.cl6{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}.cl6{-webkit-line-clamp:6}
+.mm{align-items:flex-start}.mm .g{padding-block:9px}.mm small{display:block;margin-top:2px}
+.more{margin-top:10px;padding-left:12px;border-left:2px solid var(--line)}.more small,.more span{display:block}
+.sec.again{margin-block:16px 20px;padding:18px;border:0;border-radius:16px;background:var(--soft)}.again .body{display:block;width:100%}.again .body>*{margin-top:10px}.again .ctx{display:block}.again .ctx{background:var(--blueS)}.again .two{margin-top:16px}.again .btn.q{background:var(--blueS)}.again .more{border-color:#444}
 .tag{font-size:13px;font-weight:650;border-radius:7px;padding:3px 8px;background:var(--soft);white-space:nowrap;flex:none}
 .tag.b{background:var(--blueS);color:var(--blueT)}.tag.y{background:var(--mark);color:var(--markInk)}.tag.r{background:var(--redS);color:var(--red)}
 .empty{padding:22px 0;color:var(--sub)}
@@ -102,8 +107,6 @@ summary{min-height:44px;display:flex;align-items:center;font-weight:700;font-siz
 .st{display:flex;align-items:center}.st button{width:44px;font-size:22px;text-align:center;font-weight:600;border-radius:12px;background:var(--soft)}.st b{min-width:64px;text-align:center}
 .feel{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
 .card{background:var(--blueS);border-radius:16px;padding:18px}
-.tidy{min-height:210px;display:flex;flex-direction:column;justify-content:space-between;background:var(--mark);color:var(--markInk);border-radius:6px 6px 34px 6px;padding:24px;margin:20px 0}
-.tidy h2{font-size:25px}.tidy small{color:inherit;opacity:.82}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 /* 하단 */
 nav{border-top:1px solid var(--line);background:var(--bg);padding-bottom:env(safe-area-inset-bottom,0)}
