@@ -14,7 +14,16 @@ const ic=n=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></sv
 // ── 상태 S와 저장 줄(rows) 사이의 변환 ──
 // 저장되는 것: mat 자료, memo 메모, q 문제별 복습 단계, wo 날짜별 운동, log 날짜별 풀이 기록, set 설정, now 지금 풀던 퀴즈
 // 이 기기에만 남는 것: 적던 글(draft), 첫 학습과 주말 정리의 위치
-const newWo=d=>({d,feel:null,items:PLAN.map(p=>({...p,sets:[0,0,0].map(()=>({r:p.r,ok:false}))}))});
+// plan:main은 앱이 읽기만 하는 운동 계획이다. order 순서대로 돌고, 거른 날이 있으면 다음 순서부터 잇는다. 계획이 없으면 data.js의 PLAN을 쓴다
+const didWo=w=>w.items.some(x=>x.sets.some(s=>s.ok));
+const planWos=S=>Object.values(S.wos).filter(w=>w.k&&didWo(w)).sort((a,b)=>a.d<b.d?-1:1);
+const planWeek=(S,d)=>{const f=planWos(S)[0]?.d;return f&&f<d?Math.floor(Math.round((new Date(d+'T00:00')-new Date(f+'T00:00'))/864e5)/7)+1:1};
+const planStage=(S,d)=>S.plan.weeks.find(x=>planWeek(S,d)<=x.to)||S.plan.weeks.at(-1);
+const nextKey=(S,d)=>{const o=S.plan.order,l=planWos(S).filter(w=>w.d<d).at(-1);return o[l?(o.indexOf(l.k)+1)%o.length:0]};
+const newWo=(d,S,k)=>{const sets=(p,n)=>({...p,sets:Array.from({length:n},()=>({r:p.r,ok:false}))});
+ if(!S.plan)return{d,feel:null,items:PLAN.map(p=>sets(p,3))};
+ k=k||nextKey(S,d);const max=planStage(S,d).max||9;
+ return{d,k,feel:null,items:S.plan.days[k].map(({n:name,sets:c,...p})=>sets({n:name,...p},Math.min(c,max)))}};
 const SET={am:'08:00',pm:'21:00',sun:'10:00',week:'3',eq:['덤벨'],care:[]};
 const seed=id=>MATS.find(m=>m.id===id);
 const local=()=>{try{return JSON.parse(localStorage.getItem(KEY))||{}}catch{return{}}};
@@ -25,7 +34,7 @@ function fromRows(rows){
  for(const [k,v] of Object.entries(rows))if(k.startsWith('quiz:')&&v)QS[k.slice(5)]=clean(v);
  const of=p=>Object.entries(rows).filter(([k,v])=>k.startsWith(p+':')&&v).map(([k,v])=>[k.slice(p.length+1),v]);
  const gone=rows['set:gone']?.ids||[],mr=Object.fromEntries(of('mat'));
- return{gone,mats:[...of('mat').filter(([k])=>!seed(k)).map(([,v])=>v).sort(byNew),...MATS.filter(m=>!gone.includes(m.id)).map(m=>({...m,...mr[m.id]}))],
+ return{gone,plan:rows['plan:main']||null,mats:[...of('mat').filter(([k])=>!seed(k)).map(([,v])=>v).sort(byNew),...MATS.filter(m=>!gone.includes(m.id)).map(m=>({...m,...mr[m.id]}))],
   q:Object.fromEntries(Object.entries(QS).filter(([,q])=>!q.x).map(([id])=>[id,rows['q:'+id]||{s:0,due:null}])),
   memos:of('memo').map(([,v])=>v).sort(byNew),wos:Object.fromEntries(of('wo')),logs:Object.fromEntries(of('log')),
   set:{...SET,...rows['set:main']},busyOn:rows['now:day']?.busyOn||null,quiz:rows['now:quiz']?.z||null}}
@@ -38,7 +47,7 @@ function toRows(S){
  for(const d in S.logs)o['log:'+d]=S.logs[d];
  return JSON.parse(JSON.stringify(o))}
 // 손대지 않은 기본값은 저장하지 않는다
-const defaults=()=>{const s=fromRows({});s.wos[day()]=newWo(day());return toRows(s)};
+const defaults=()=>{const s=fromRows({});s.wos[day()]=newWo(day(),S);return toRows(s)};
 // 지워도 되는 줄은 직접 만든 메모와 자료뿐이다. 기록은 화면에서 사라져도 지우지 않는다
 const removable=id=>id.startsWith('memo:')||(id.startsWith('mat:')&&!seed(id.slice(4)));
 // 두 기기가 같은 날 풀이 기록을 남기면 합친다
@@ -48,7 +57,7 @@ let S=null,store=null,link={s:'loading',at:null};
 const keep=()=>({draft:S?.draft||local().draft||{},study:S?.study||local().study||{},tidy:S?.tidy||local().tidy||null});
 const save=()=>{if(!S)return;try{localStorage.setItem(KEY,JSON.stringify(keep()))}catch{}
  store?.save(toRows(S),defaults(),removable)};
-const roll=()=>{if(!S.wos[day()])S.wos[day()]=newWo(day())};
+const roll=()=>{if(!S.wos[day()])S.wos[day()]=newWo(day(),S)};
 const W=()=>S.wos[day()];
 const isBusy=()=>S.busyOn===day();
 const solved=()=>(S.logs[day()]?.a||[]).filter(l=>!QS[l.id]?.x).length;
@@ -65,6 +74,11 @@ const due=()=>Object.keys(S.q).filter(id=>S.q[id].due&&S.q[id].due<=day()&&!S.q[
 const left=()=>isBusy()?due().slice(0,Math.max(0,3-solved())):due();
 const woItems=()=>isBusy()?W().items.slice(0,2):W().items;
 const woSets=x=>isBusy()?x.sets.slice(0,2):x.sets;
+const woName=()=>isBusy()?'짧은 전신 운동':W().k?'맨몸운동 '+esc(W().k):'전신 근력 A';
+const restDay=()=>!!S.plan?.rest?.includes(new Date().getDay());
+const mmss=s=>Math.floor(s/60)+':'+pad(s%60);
+const vidLink=x=>x.vid?`<a class="vid" href="https://youtu.be/${encodeURIComponent(x.vid)}?t=${+x.sec||0}" target="_blank" rel="noopener">${ic('yt')}<span>${esc(S.plan?.vids?.[x.vid]||'영상')}</span><b>${mmss(+x.sec||0)}</b></a>`:'';
+const ro=t=>{const c=(String(t).charCodeAt(String(t).length-1)-0xac00)%28;return t+(c>0&&c!==8?'으로':'로')};
 const woProg=()=>{const a=woItems().flatMap(woSets);return[a.filter(s=>s.ok).length,a.length]};
 const live=()=>S.quiz&&S.quiz.d===day()&&S.quiz.i<S.quiz.list.length;
 const memoLi=m=>`<li><div class="row"><button class="ck" role="checkbox" aria-checked="${!!m.done}" aria-label="${esc(m.t)} 완료" data-a="done" data-v="${m.id}"><i>${ic('check')}</i></button>
@@ -80,7 +94,7 @@ today(){
  :`<div class="big">${solved()?'오늘 복습을 마쳤어요':'오늘은 복습이 없어요'}</div><p>${solved()?solved()+'문제를 풀었어요. ':'자료를 담거나 첫 학습을 마치면 다음 날부터 나옵니다. '}${isBusy()&&due().length?`나머지 ${due().length}문제는 내일로 넘어갑니다.`:''}</p>`}
  <button class="sw" role="switch" aria-checked="${isBusy()}" data-a="busy"><i></i><span>바쁜 날 <small>복습 3문제, 운동 10분</small></span></button></div></div>
  <div class="w">${nw.map(m=>`<section class="sec row"><div class="g"><h2>${esc(m.t)}</h2><p class="s">${esc(m.w)}</p></div><button class="lk" data-a="study" data-v="${m.id}">첫 학습</button></section>`).join('')}
- <section class="sec row"><div class="g"><h2>${isBusy()?'짧은 전신 운동':'전신 근력 A'}</h2><p class="s">${W().feel?'기록을 마쳤어요.':a?`${b}세트 중 ${a}세트 완료`:`${woItems().map(x=>x.n).join(', ')}`}</p></div><button class="lk" data-a="go" data-v="workout">${W().feel?'기록 보기':a?'이어서':'운동하기'}</button></section>
+ <section class="sec row"><div class="g"><h2>${woName()}</h2><p class="s">${W().feel?'기록을 마쳤어요.':a?`${b}세트 중 ${a}세트 완료`:(restDay()?'오늘은 쉬는 날이에요. 하고 싶으면 해도 됩니다.':woItems().map(x=>esc(x.n)).join(', '))}</p></div><button class="lk" data-a="go" data-v="workout">${W().feel?'기록 보기':a?'이어서':'운동하기'}</button></section>
  <section class="sec"><h2>오늘 할 일</h2>${td.length?`<ul>${td.map(memoLi).join('')}</ul>`:'<p class="empty">오늘이 기한인 일이 없어요.</p>'}</section>
  <p class="s" style="padding-bottom:20px"><span data-link class="link"></span></p></div>`},
 learn(){return `<div class="w"><div class="top"><h1>배운 것</h1><button class="lk" data-a="add" data-v="yt">자료 담기</button></div>
@@ -107,11 +121,12 @@ quiz(){
  <div class="foot"><div class="w">${ans?`<div class="row">${l.r==='ok'?`<button class="btn q" data-a="unsure" aria-pressed="${!!l.u}">확신 없었어요</button>`:l.r==='no'&&!l.u?`<button class="btn q" data-a="slip" aria-pressed="${!!l.slip}">실수였어요</button>`:''}<button class="btn" data-a="next">${z.i+1<z.list.length?'다음 문제':'결과 보기'}</button></div>`:`<div class="row"><button class="btn q" data-a="unsure" aria-pressed="${!!z.u}">확신 없음</button><button class="btn q" data-a="pick" data-v="-1">모르겠음</button></div>`}</div></div>`},
 workout(){
  const[a,b]=woProg(),w=W();
- return `<div class="w"><div class="top"><div><h1>${isBusy()?'짧은 전신 운동':'전신 근력 A'}</h1><p class="s">주 ${S.set.week}회 계획</p></div><button class="lk" data-a="plan">계획 설정</button></div>
- ${w.feel?`<div class="card"><h2>오늘 운동을 기록했어요</h2><p>${{easy:'쉬움으로 기록했습니다. 다음에도 쉬우면 횟수나 무게를 조금 올립니다.',ok:'적당함으로 기록했습니다. 다음에도 같은 강도로 갑니다.',hard:'힘듦으로 기록했습니다. 다음에도 힘들면 한 세트를 줄입니다.'}[w.feel]}</p><button class="lk" data-a="refeel">기록 고치기</button></div>`:`<p class="s">세트를 마칠 때마다 칸을 누르세요.</p>`}
- ${woItems().map((x,i)=>`<section class="sec"><div class="row sp"><div><h2>${esc(x.n)}</h2><p class="s">${esc(x.p)}</p></div>${x.w?`<div class="st"><button data-a="kg" data-v="${i},-1" aria-label="${esc(x.n)} 무게 줄이기">−</button><b>${esc(x.w)}kg</b><button data-a="kg" data-v="${i},1" aria-label="${esc(x.n)} 무게 늘리기">+</button></div>`:''}</div>
+ return `<div class="w"><div class="top"><div><h1>${woName()}</h1><p class="s">${S.plan?`${planWeek(S,day())}주차 · 약 ${isBusy()?10:+S.plan.min}분`:`주 ${S.set.week}회 계획`}</p></div><button class="lk" data-a="plan">${S.plan?'계획 보기':'계획 설정'}</button></div>
+ ${S.plan&&!w.feel?planTop(w):''}
+ ${w.feel?`<div class="card"><h2>오늘 운동을 기록했어요</h2><p>${S.plan?`${{easy:'쉬움',ok:'적당함',hard:'힘듦'}[w.feel]}으로 기록했습니다. ${esc(S.plan.rule)}`:{easy:'쉬움으로 기록했습니다. 다음에도 쉬우면 횟수나 무게를 조금 올립니다.',ok:'적당함으로 기록했습니다. 다음에도 같은 강도로 갑니다.',hard:'힘듦으로 기록했습니다. 다음에도 힘들면 한 세트를 줄입니다.'}[w.feel]}</p><button class="lk" data-a="refeel">기록 고치기</button></div>`:`<p class="s">세트를 마칠 때마다 칸을 누르세요.</p>`}
+ ${woItems().map((x,i)=>`<section class="sec"><div class="row sp"><div><h2>${esc(x.n)}</h2><p class="s">${esc(x.p)}</p>${x.how&&!x.sw?`<p class="how">${esc(x.how)}</p>`:''}</div>${x.w?`<div class="st"><button data-a="kg" data-v="${i},-1" aria-label="${esc(x.n)} 무게 줄이기">−</button><b>${esc(x.w)}kg</b><button data-a="kg" data-v="${i},1" aria-label="${esc(x.n)} 무게 늘리기">+</button></div>`:''}</div>${x.sw?'':vidLink(x)}
  <div class="sets">${woSets(x).map((s,j)=>`<button class="set" aria-pressed="${s.ok}" data-a="set" data-v="${i},${j}">${esc(s.r)}${esc(x.u)}<small>${s.ok?'완료':j+1+'세트'}</small></button>`).join('')}</div>
- <div class="row sp" style="margin-top:8px"><div class="row s">${x.u==='초'?'남은 세트 시간':'남은 세트 횟수'} <div class="st"><button data-a="rep" data-v="${i},-1" aria-label="${esc(x.n)} 횟수 줄이기">−</button><button style="margin-left:6px" data-a="rep" data-v="${i},1" aria-label="${esc(x.n)} 횟수 늘리기">+</button></div></div><button class="lk" data-a="pain" data-v="${i}">아파요</button></div></section>`).join('')}
+ <div class="row sp" style="margin-top:8px"><div class="row s">${x.u!=='회'?'남은 세트 시간':'남은 세트 횟수'} <div class="st"><button data-a="rep" data-v="${i},-1" aria-label="${esc(x.n)} 횟수 줄이기">−</button><button style="margin-left:6px" data-a="rep" data-v="${i},1" aria-label="${esc(x.n)} 횟수 늘리기">+</button></div></div><button class="lk" data-a="pain" data-v="${i}">아파요</button></div></section>`).join('')}
  ${w.feel?'':`<section class="sec"><h2>오늘 운동은 어땠나요?</h2><p class="s">${b}세트 중 ${a}세트 완료</p><div class="feel">${[['easy','쉬움'],['ok','적당'],['hard','힘듦']].map(f=>`<button class="btn q" data-a="feel" data-v="${f[0]}" ${a?'':'disabled'}>${f[1]}</button>`).join('')}</div></section>`}
  <section class="sec"><h2>지난 운동</h2>${past().length?`<ul>${past().map(w=>`<li><div class="row"><div class="g"><h3>${w.items.map(x=>esc(x.n)).join(', ')}</h3><small>${when(w.d)==='오늘'?'오늘':`${+w.d.slice(5,7)}월 ${+w.d.slice(8)}일`} · ${w.items.flatMap(x=>x.sets).filter(s=>s.ok).length}세트</small></div><span class="tag">${{easy:'쉬움',ok:'적당',hard:'힘듦'}[w.feel]||'마무리 전'}</span></div></li>`).join('')}</ul>`:'<p class="empty">아직 지난 기록이 없어요.</p>'}</section></div>`},
 memo(){
@@ -128,6 +143,10 @@ tidy(){
  <label class="f" for="tdate">언제 할까요?<input type="date" id="tdate" min="${day()}" value="${day(3)}"></label>
  <div class="acts"><button class="btn" data-a="td" data-v="date">이 날짜로 정하기</button><div class="two"><button class="btn q" data-a="td" data-v="done">완료했어요</button><button class="btn q" data-a="td" data-v="keep">보관</button><button class="btn q" data-a="td" data-v="later">다음 주에 다시</button><button class="btn q" data-a="td" data-v="del" style="color:var(--red)">삭제</button></div></div></div>`}
 };
+// 준비운동과 오늘 할 묶음 고르기
+const planTop=w=>`<div class="chips">${S.plan.order.map(k=>`<button data-a="day" data-v="${esc(k)}" aria-pressed="${w.k===k}">${esc(k)}</button>`).join('')}</div>
+ <p class="s" style="margin-top:12px">${restDay()?'오늘은 쉬는 날이에요. 하고 싶으면 해도 됩니다. ':''}${esc(planStage(S,day()).t)}</p>
+ <section class="sec"><h2>${esc(S.plan.warm.t)}</h2>${S.plan.warm.items.map(x=>`<p class="how">${esc(x.n)}</p>${vidLink(x)}`).join('')}<p class="s" style="margin-top:14px">${esc(S.plan.note)}</p></section>`;
 const past=()=>Object.values(S.wos).filter(w=>w.d<day()&&w.items.some(x=>x.sets.some(s=>s.ok))).sort((a,b)=>a.d<b.d?1:-1).slice(0,10);
 const week=()=>{const f=day(-6),l=Object.keys(S.logs).filter(d=>d>=f).flatMap(d=>S.logs[d].a),n=l.length;
  return[n,n?Math.round(l.filter(x=>x.r==='ok').length/n*100)+'%':'–',Object.values(S.wos).filter(w=>w.d>=f&&w.feel).length]};
@@ -206,11 +225,12 @@ const ACT={
  set(v){const[i,j]=v.split(',');const s=W().items[i].sets[j];s.ok=!s.ok;render()},
  kg(v){const[i,d]=v.split(',');const x=W().items[i];x.w=Math.max(1,x.w+ +d);render()},
  rep(v){const[i,d]=v.split(',');const x=W().items[i],st=x.u==='초'?5:1;x.sets.filter(s=>!s.ok).forEach(s=>s.r=Math.max(st,s.r+d*st));render()},
- pain(i){const x=W().items[i];open(`${head(esc(x.n)+', 아픈가요?')}<p style="margin-top:8px">이 동작은 멈추고 오늘은 <b>${esc(x.alt)}</b>로 바꿀 수 있어요. 그래도 아프면 운동을 멈추고, 통증이 이어지면 진료를 받으세요.</p><div class="acts"><button class="btn" data-a="swap" data-v="${i}">${esc(x.alt)}로 바꾸기</button><button class="btn q" data-a="skip" data-v="${i}">오늘은 빼기</button></div>`)},
- swap(i){sheet.close();const o=W().items[i].n;withUndo(o+' 대신 다른 동작으로 바꿨어요',()=>{const x=W().items[i];[x.n,x.alt]=[x.alt,x.n];x.w=0;x.sets.forEach(s=>s.ok=false)})},
+ pain(i){const x=W().items[i];open(`${head(esc(x.n)+', 아픈가요?')}<p style="margin-top:8px">이 동작은 멈추고 오늘은 <b>${esc(x.alt)}</b>${ro(x.alt).slice(String(x.alt).length)} 바꿀 수 있어요. 그래도 아프면 운동을 멈추고, 통증이 이어지면 진료를 받으세요.</p><div class="acts"><button class="btn" data-a="swap" data-v="${i}">${esc(ro(x.alt))} 바꾸기</button><button class="btn q" data-a="skip" data-v="${i}">오늘은 빼기</button></div>`)},
+ swap(i){sheet.close();const o=W().items[i].n;withUndo(o+' 대신 다른 동작으로 바꿨어요',()=>{const x=W().items[i];[x.n,x.alt]=[x.alt,x.n];x.sw=!x.sw;x.w=0;x.sets.forEach(s=>s.ok=false)})},
  skip(i){sheet.close();withUndo('오늘 운동에서 뺐어요',()=>W().items.splice(i,1))},
  feel(v){W().feel=v;cur='';render()},refeel(){W().feel=null;render()},
- plan(){const c=(k,l,m)=>`<div class="chips">${l.map(x=>`<button data-a="opt" data-v="${k},${x}" aria-pressed="${m?S.set[k].includes(x):S.set[k]===x}">${x}${k==='week'?'회':''}</button>`).join('')}</div>`;
+ day(k){if(W().k===k)return;const f=()=>{S.wos[day()]=newWo(day(),S,k)};didWo(W())?withUndo('오늘 운동을 '+ro(k)+' 바꿨어요',f):(f(),render())},
+ plan(){if(S.plan)return planSheet();const c=(k,l,m)=>`<div class="chips">${l.map(x=>`<button data-a="opt" data-v="${k},${x}" aria-pressed="${m?S.set[k].includes(x):S.set[k]===x}">${x}${k==='week'?'회':''}</button>`).join('')}</div>`;
   open(`${head('운동 계획 설정')}<h3 style="margin-top:16px">일주일에 몇 번</h3>${c('week',['2','3','4','5'])}<h3 style="margin-top:18px">쓸 수 있는 장비</h3>${c('eq',['맨몸만','덤벨','밴드','헬스장'],1)}<h3 style="margin-top:18px">조심할 부위</h3>${c('care',['무릎','허리','어깨','손목'],1)}<p class="s" style="margin-top:18px">고른 값은 저장되지만 운동 목록은 아직 바뀌지 않습니다.</p><div class="acts"><button class="btn" data-a="close">저장</button></div>`)},
  opt(v){const[k,x]=v.split(',');if(k==='week')S.set.week=x;else{const a=S.set[k];S.set[k]=a.includes(x)?a.filter(y=>y!==x):[...a,x]}render();ACT.plan()},
  done(v){const m=S.memos.find(x=>x.id===v);m.done=!m.done;render()},
@@ -226,6 +246,11 @@ const ACT={
  logout(){if(store.unsent())return toast('아직 저장 중인 기록이 있어요. 저장된 뒤 로그아웃해 주세요');sheet.close();store.logout()},
  resave(){store?.retry()?0:toast('지금은 저장소에 연결할 수 없어요')}
 };
+function planSheet(){const p=S.plan,wk=planWeek(S,day());
+ open(`${head(esc(p.name))}<ul>${p.order.map(k=>`<li style="padding-block:14px"><h3>${esc(k)} · ${esc(p.when[k])}</h3>${p.days[k].map(x=>`<p class="how"><b>${esc(x.n)}</b> ${esc(x.goal)}</p>${vidLink(x)}`).join('')}</li>`).join('')}</ul>
+ <h3 style="margin-top:18px">주차별로</h3><ul>${p.weeks.map((x,i)=>{const from=i?p.weeks[i-1].to+1:1;return `<li style="padding-block:10px"><small>${from}~${+x.to}주${wk>=from&&(wk<=x.to||i===p.weeks.length-1)?' · 지금':''}</small><p>${esc(x.t)}</p></li>`}).join('')}</ul>
+ <h3 style="margin-top:18px">단계 올리기</h3><p>${esc(p.rule)}</p><ul>${p.steps.map(x=>`<li style="padding-block:10px"><small>${esc(x.n)}</small><p>${x.l.map(esc).join(' → ')}</p></li>`).join('')}</ul>
+ <p class="s" style="margin-top:14px">${esc(p.stop)}</p>${/^https:\/\/\S+$/.test(p.doc||'')?`<a class="lk" href="${esc(p.doc)}" target="_blank" rel="noopener">계획 문서 열기</a>`:''}`)}
 function grade(){
  const z=S.quiz,l=z.log[z.i],c=S.q[l.id];
  if(l.x&&!needMore(l)){z.list=z.list.filter((k,i)=>i<=z.i||k!==l.x);l.x=null}

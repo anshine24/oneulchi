@@ -79,6 +79,9 @@ mark{background:var(--mark);color:var(--markInk);padding:2px 3px;box-decoration-
 .hint{margin-top:12px;color:var(--blueT);font-weight:600}
 .rv{padding-block:22px}.rv>*+*{margin-top:12px}.rv .ops{gap:8px}.rv .op{min-height:48px;padding-block:9px}
 /* 운동 */
+.how{margin-top:8px}
+.vid{display:flex;align-items:center;gap:10px;min-height:48px;margin-top:8px;padding:8px 14px;border-radius:12px;background:var(--soft);text-decoration:none;color:inherit;font-size:14px;line-height:1.4}
+.vid span{flex:1}.vid svg{flex:none}.vid b{flex:none;font-variant-numeric:tabular-nums}
 .sets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
 .set{border:1.5px solid transparent;border-radius:14px;background:var(--soft);min-height:68px;text-align:center;font-size:21px;font-weight:750;line-height:1.2;padding:8px 2px}
 .set small{display:block;font-weight:500;font-size:13px}
