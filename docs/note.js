@@ -1,5 +1,6 @@
 // 요약노트를 그리고, 복습할 때 가릴 말을 고른다. 노트 내용은 개인 자료라 여기 두지 않고 저장소의 note: 줄에서 읽는다.
 // 노트 = {sub, from, b:[조각]}. 조각 종류: steps 순서나 단계, pairs 두 칸 표, table 세 칸 비교표, text 글, pick 고르기, fold 접힌 글, exam 캔들 상황 연습
+// o = {말 번호:[틀린 선지 세 개, 가장 헷갈리는 것부터]}는 오답 복습의 선지다. 없으면 같은 노트의 다른 말로 채운다
 // 글 속의 {말}은 1~2번째 복습부터, [말]은 2~3번째 복습부터 가린다. 조각의 id와 순서가 말의 번호가 되므로 바꾸면 복습 기록이 어긋난다
 const Note=(()=>{
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),RE=/\{(.+?)\}|\[(.+?)\]/g;
@@ -7,7 +8,7 @@ const mm=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
 // 이어서 맞힌 횟수에 따라 몇 번 뒤의 복습에서 다시 가릴지. 모르면 바로 다음에 또 가린다.
 // 복습 날짜 자체가 점점 멀어지므로 길어도 세 번에 한 번은 가린다
 const SKIP=[1,2,2,3];
-const blank=()=>({round:1,rec:{},s:0,due:null,fix:[]});
+const blank=()=>({round:1,rec:{},s:0,due:null,fix:[],no:{}});
 
 // M(번호, 글, 묶음)이 가릴 말을 처리한다. 묶음이 참인 말은 목록째 외우는 말이다
 function body(note,M,o){
@@ -37,6 +38,29 @@ function commit(note,rv,now,miss){
  rv.round++;const l=words(note);
  for(let i=0;i<9&&!ready(l,rv).length;i++)for(const k in rv.rec)rv.rec[k].n--}
 
+// 오답 복습: 말이 들어 있는 글과 그 자리(어느 조각의 무엇인지)를 찾는다
+const bare=t=>String(t??'').replace(RE,(_,a,b)=>a||b);
+function cells(note){
+ const c={i:{h:'',t:note.sub}},put=(id,h,t,sec)=>{if(t)c[id]={h,t,sec}};
+ for(const b of note.b){
+  if(b.type==='steps')b.l.forEach((x,i)=>{put(b.id+i+'p',`${b.t} · ${x.n}`,x.p,x.sec);put(b.id+i+'s',`${b.t} · ${x.n}`,x.s,x.sec)});
+  else if(b.type==='pairs')b.l.forEach((x,i)=>put(b.id+i,`${b.t} · ${x[0]}`,x[1]));
+  else if(b.type==='table')b.g.forEach((g,j)=>g.l.forEach((x,i)=>{const p=b.id+j+'_'+i,n=bare(x.n);
+   put(p+'n',g.t,g.l.map((y,k)=>k===i?y.n:bare(y.n)).join(', '),x.sec);put(p+'a',`${n} · ${b.head[1]}`,x.a,x.sec);put(p+'b',`${n} · ${b.head[2]}`,x.b,x.sec);put(p+'c',n,x.c,x.sec)}));
+  else if(b.id)(b.l||[]).forEach((x,i)=>put(b.id+i,b.t,x,b.sec))}
+ return c}
+// 한 문제 = {h 자리, t 빈칸을 낸 글, full 채운 글, o 선지(첫째가 정답), sec}. 노트가 바뀌어 말이 없어졌으면 null
+function ask(note,k){
+ const at=k.lastIndexOf('-'),c=cells(note)[k.slice(0,at)],n=+k.slice(at+1),l=c&&[...c.t.matchAll(RE)].map(m=>m[1]||m[2]);if(!l||l[n]==null)return null;
+ const w=l[n],fill=f=>{let i=0;return esc(c.t).replace(RE,(_,a,b)=>i++===n?f(a||b):a||b)};
+ let o=note.o?.[k];
+ if(!o){const all=[...new Set(Object.values(cells(note)).flatMap(x=>[...x.t.matchAll(RE)].map(m=>m[1]||m[2])))].filter(x=>!l.includes(x));
+  o=all.sort((a,b)=>Math.abs(a.length-w.length)-Math.abs(b.length-w.length)).slice(0,3)}
+ // 빈칸 바로 뒤의 조사로 답이 드러나지 않게 두 꼴을 함께 적는다
+ const J={은:'은(는)',는:'은(는)',이:'이(가)',가:'이(가)',을:'을(를)',를:'을(를)',과:'과(와)',와:'과(와)',으로:'(으)로',로:'(으)로',이라고:'(이)라고',라고:'(이)라고'},gap='<span class="gap" role="img" aria-label="빈칸"></span>';
+ const t=fill(()=>gap).replace(/(<\/span>)(이라고|라고|으로|로|[은는이가을를과와])(?=[\s.,]|$)/,(_,a,b)=>a+J[b]);
+ return{h:esc(c.h),t,full:fill(x=>`<span class="k">${x}</span>`),o:[w,...o].map(esc),sec:c.sec}}
+
 const html=(note,rv,rev,o)=>body(note,(id,t)=>{let n=0;return esc(t).replace(RE,(_,a,b)=>{
  const k=id+'-'+n++,w=a||b,bad=rv.rec[k]?.c===0;
  if(!rev?.now?.includes(k))return `<span class="k ${bad?'miss':''}">${w}</span>`;
@@ -61,5 +85,5 @@ function exam(b,q){
  return `<div class="ex"><ul>${b.rows.map((x,i)=>`<li><span>${esc(x[0])}</span><b class="${r?(q.g[i]===q.d?'ok':'ng'):''}">${esc(q.g[i]>0?x[1]:x[2])}</b></li>`).join('')}</ul>${pic(b,q)}${r
   ?`<h3 id="res" tabindex="-1">${q.ans===r.go?'맞았어요':'다시 볼게요'}: ${esc(b.res[r.go>0?0:r.go<0?1:2])}</h3><p>${r.why}</p><button class="btn q" data-a="more" id="more">다른 상황 보기</button>`
   :`<p class="s">${esc(b.ask)}</p><div class="feel">${b.btn.map((x,i)=>`<button class="btn q" data-a="ans" data-v="${[1,-1,0][i]}">${esc(x)}</button>`).join('')}</div>`}</div>`}
-return{blank,words,plan,commit,html,make};
+return{blank,words,plan,commit,html,make,ask,mm};
 })();
