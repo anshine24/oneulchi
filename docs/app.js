@@ -77,7 +77,7 @@ today(){
  ${live()?`<div class="big"><b>${S.quiz.list.length-S.quiz.i}</b>문제 남음</div><p>풀던 곳부터 이어집니다.</p><button class="btn y" data-a="start">이어서 풀기</button>`
  :n?`<div class="big"><b>${n}</b>문제 복습</div><p>약 ${Math.max(1,Math.round(n/6))}분 걸려요.</p><button class="btn y" data-a="start">복습 시작</button>`
  :nw.length&&!solved()?`<div class="big"><b>${Object.values(QS).filter(q=>!q.x&&nw.some(m=>m.id===q.m)).length}</b>문제 새로 준비</div><p>아래에서 영상을 골라 답과 함께 먼저 읽어 보세요.</p>`
- :`<div class="big">오늘 복습을 마쳤어요</div><p>${solved()}문제를 풀었어요. ${isBusy()&&due().length?`나머지 ${due().length}문제는 내일로 넘어갑니다.`:''}</p>`}
+ :`<div class="big">${solved()?'오늘 복습을 마쳤어요':'오늘은 복습이 없어요'}</div><p>${solved()?solved()+'문제를 풀었어요. ':'자료를 담거나 첫 학습을 마치면 다음 날부터 나옵니다. '}${isBusy()&&due().length?`나머지 ${due().length}문제는 내일로 넘어갑니다.`:''}</p>`}
  <button class="sw" role="switch" aria-checked="${isBusy()}" data-a="busy"><i></i><span>바쁜 날 <small>복습 3문제, 운동 10분</small></span></button></div></div>
  <div class="w">${nw.map(m=>`<section class="sec row"><div class="g"><h2>${esc(m.t)}</h2><p class="s">${esc(m.w)}</p></div><button class="lk" data-a="study" data-v="${m.id}">첫 학습</button></section>`).join('')}
  <section class="sec row"><div class="g"><h2>${isBusy()?'짧은 전신 운동':'전신 근력 A'}</h2><p class="s">${W().feel?'기록을 마쳤어요.':a?`${b}세트 중 ${a}세트 완료`:`${woItems().map(x=>x.n).join(', ')}`}</p></div><button class="lk" data-a="go" data-v="workout">${W().feel?'기록 보기':a?'이어서':'운동하기'}</button></section>
