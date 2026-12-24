@@ -9,7 +9,7 @@ const diff=d=>Math.round((new Date(d+'T00:00')-new Date(day()+'T00:00'))/864e5);
 const when=d=>{const n=diff(d);return n<0?-n+'일 지남':n===0?'오늘':n===1?'내일':n<7?n+'일 뒤':(+d.slice(5,7))+'월 '+(+d.slice(8))+'일'};
 const GAP=[1,3,7,14,30,60], KEY='oneulchi-local-1';
 const P={home:'M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z',book:'M12 6c-2-2-5-2-9-2v14c4 0 7 0 9 2 2-2 5-2 9-2V4c-4 0-7 0-9 2zM12 6v14',plus:'M12 4v16M4 12h16',
- gym:'M3 9v6M6 6v12M18 6v12M21 9v6M6 12h12',memo:'M5 3h14v12l-6 6H5zM13 21v-6h6M9 8h6M9 12h3',gear:'M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M9 14v6',
+ gym:'M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z',memo:'M5 3h14v12l-6 6H5zM13 21v-6h6M9 8h6M9 12h3',gear:'M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M9 14v6',
  yt:'M3 5h18v14H3zM10 9l5 3-5 3z',pic:'M3 5h18v14H3zM3 16l5-5 5 5 3-3 5 4M16 9h.01',txt:'M5 3h14v18H5zM9 8h6M9 12h6M9 16h3',check:'M4 12l5 5L20 6',x:'M5 5l14 14M19 5L5 19',go:'M9 5l7 7-7 7'};
 const ic=n=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
 
