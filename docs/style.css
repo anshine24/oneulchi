@@ -75,6 +75,16 @@ dialog::backdrop{background:#0b0d1499}
 summary{min-height:44px;display:flex;align-items:center;font-weight:700;font-size:18px;cursor:pointer}summary::after{content:"펼치기";margin-left:auto;font-size:14px;color:var(--sub);font-weight:500}details[open] summary::after{content:"접기"}details p+p{margin-top:6px}
 .nt .from{border-top:1px solid var(--line);padding-block:14px 24px}.foot p.s{margin-bottom:8px}
 .ex{background:var(--soft);border-radius:16px;padding:16px 18px}.ex ul{margin:0}.ex li{display:flex;justify-content:space-between;gap:12px;padding-block:5px}.ex li b{text-align:right;font-weight:650}.ex .ok{color:var(--mark)}.ex .ng{color:var(--red)}.ex svg{display:block;width:100%;max-width:300px;height:auto;margin:10px auto}.ex h3{font-size:17px;margin:12px 0 4px}.ex .btn.q{background:#2c2c2c;margin-top:12px}.ex .feel{margin-top:0}
+/* 오답 복습 */
+.bar{height:6px;background:var(--soft)}.bar i{display:block;height:100%;background:var(--blue)}
+.ops{display:grid;gap:10px;margin-top:20px}
+.op{display:flex;gap:12px;align-items:center;width:100%;min-height:58px;padding:12px 14px;border:1.5px solid var(--line);border-radius:14px;font-weight:550}
+.op b{width:26px;flex:none;text-align:center;color:var(--sub)}
+.op.ok{background:var(--sel);border-color:var(--selLine);color:var(--selInk)}.op.ok b{color:inherit}
+.op.no{background:var(--redS);border-color:var(--red);color:var(--red)}.op.no b{color:inherit}
+.op span{flex:1}.op em{font-style:normal;font-size:14px;font-weight:700;white-space:nowrap}
+.res{margin-top:24px}.res>*+*{margin-top:12px}
+.qt{font-size:22px;font-weight:650;line-height:1.55;margin-top:8px}.gap{display:inline-block;width:76px;height:1.15em;vertical-align:-.2em;border-radius:6px;background:#3a3a3a;margin-inline:2px}.hero .btn.q{background:#333}
 .foot{position:sticky;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding-block:12px calc(12px + env(safe-area-inset-bottom,0px))}
 .foot .row>.btn{flex:1}
 .sc{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:20px 0;gap:10px}

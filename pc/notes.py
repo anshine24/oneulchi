@@ -3,7 +3,9 @@ import json, re, unicodedata
 
 S = {"type": "string"}
 ITEM = {"type": "object", "additionalProperties": False, "required": ["q"], "properties": {
-    "n": S, "p": S, "s": S, "a": S, "b": S, "c": S, "q": {"type": "string", "description": "근거가 되는 자료 원문. 글자 그대로"}}}
+    "n": S, "p": S, "s": S, "a": S, "b": S, "c": S, "q": {"type": "string", "description": "근거가 되는 자료 원문. 글자 그대로"},
+    "blanks": {"type": "array", "description": "이 항목의 빈칸마다 하나", "items": {"type": "object", "additionalProperties": False, "required": ["a", "wrong"], "properties": {
+        "a": {"type": "string", "description": "빈칸 말 그대로, 괄호 없이"}, "wrong": {"type": "array", "minItems": 3, "maxItems": 3, "items": S}}}}}}
 SCHEMA = {"type": "object", "additionalProperties": False, "required": ["goal", "sub", "blocks"], "properties": {
     "goal": {"type": "string", "description": "이 자료로 무엇을 할 수 있게 되려는지 한 줄"},
     "sub": S,
@@ -65,6 +67,7 @@ def build(raw, src):
     clean = lambda s: " ".join(str(s or "").replace("<", "〈").replace(">", "〉").split())
     if RE.search(raw["sub"]):
         bad.append("sub에는 빈칸을 두지 않습니다.")
+    opts = {}
     steps = None  # pick이 가리킬 첫 steps의 (예전 번호 → 새 번호)
 
     def items(b, where, l):
@@ -92,7 +95,18 @@ def build(raw, src):
                 bad.append(f"{here}: q를 자료에서 찾지 못했습니다. 이어진 한 부분을 글자 그대로 옮기세요: {x['q'][:80]}")
                 lost += 1
                 continue
-            kept.append((n, v, at, x["q"]))
+            given = {norm(o["a"]): [clean(w) for w in o["wrong"]] for o in x.get("blanks") or []}
+            wrong = {}
+            for k, t in v.items():
+                for j, w in enumerate(a or c for a, c in RE.findall(t)):
+                    o = given.get(norm(w)) or []
+                    if len({norm(w), *map(norm, o)} - {""}) != 4 or any(re.search(r"[{}\[\]]", y) for y in o):
+                        bad.append(f"{here}: 빈칸 '{w}'의 틀린 선지 세 개를 blanks에 서로 다르게 적으세요.")
+                        continue
+                    if len(w) > max(map(len, o)):
+                        bad.append(f"{here}: 빈칸 '{w}'의 정답이 가장 깁니다. 틀린 선지 하나 이상을 정답만큼 길게 쓰세요.")
+                    wrong[(k, j)] = o
+            kept.append((n, v, at, x["q"], wrong))
         return kept
 
     for b in raw["blocks"]:
@@ -110,25 +124,27 @@ def build(raw, src):
             for j, x in enumerate(b["groups"]):
                 k = items(b, f"{where} {x['t']}", x["items"])
                 if k:
-                    for i, (_, _, at, q) in enumerate(k):
+                    for i, (_, _, at, q, wrong) in enumerate(k):
                         evid[f"{bid}{len(g)}_{i}"] = [at, q]
-                    g.append({"t": clean(x["t"]), "l": [{**{a: c for a, c in v.items() if c}, **sec(at)} for _, v, at, _ in k]})
+                        opts.update({f"{bid}{len(g)}_{i}{f}-{n}": o for (f, n), o in wrong.items()})
+                    g.append({"t": clean(x["t"]), "l": [{**{a: c for a, c in v.items() if c}, **sec(at)} for _, v, at, *_ in k]})
             if g:
                 out.append({"type": ty, "id": bid, "t": clean(b["t"]), "head": [clean(h) for h in b["head"]], "g": g})
             continue
         k = items(b, where, b.get("items"))
         if not k:
             continue
-        for i, (_, _, at, q) in enumerate(k):
+        for i, (_, _, at, q, wrong) in enumerate(k):
             evid[f"{bid}{i}"] = [at, q]
+            opts.update({f"{bid}{i}{f if ty == 'steps' else ''}-{n}": o for (f, n), o in wrong.items()})
         o = {"type": ty, "id": bid, "t": clean(b["t"])}
         if ty == "steps":
-            o["l"] = [{**v, **sec(at)} for _, v, at, _ in k]
+            o["l"] = [{**v, **sec(at)} for _, v, at, *_ in k]
             steps = steps or {n + 1: i for i, (n, *_) in enumerate(k)}
         elif ty == "pairs":
-            o["l"] = [[v["n"], v["p"]] for _, v, _, _ in k]
+            o["l"] = [[v["n"], v["p"]] for _, v, *_ in k]
         else:
-            o["l"] = [v["p"] for _, v, _, _ in k]
+            o["l"] = [v["p"] for _, v, *_ in k]
             if ty == "text":
                 o.update(sec(k[0][2]))
             else:
@@ -153,7 +169,7 @@ def build(raw, src):
             bad.append(f"빈칸 '{w}'의 답이 노트의 다른 곳에 그대로 보입니다. 다른 말로 바꾸거나 빈칸을 옮기세요.")
     if not words:
         bad.append("빈칸이 하나도 없습니다.")
-    note = {"sub": re.sub(r"[{}\[\]]", "", clean(raw["sub"])), "from": src["from"], "b": final, "ev": evid}
+    note = {"sub": re.sub(r"[{}\[\]]", "", clean(raw["sub"])), "from": src["from"], "b": final, "o": opts, "ev": evid}
     if len(words) < 12:
         note["once"] = True
     if not words or lost * 3 > total or len(json.dumps(note, ensure_ascii=False).encode()) > 200_000:
