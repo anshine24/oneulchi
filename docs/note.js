@@ -1,0 +1,65 @@
+// 요약노트를 그리고, 복습할 때 가릴 말을 고른다. 노트 내용은 개인 자료라 여기 두지 않고 저장소의 note: 줄에서 읽는다.
+// 노트 = {sub, from, b:[조각]}. 조각 종류: steps 순서나 단계, pairs 두 칸 표, table 세 칸 비교표, text 글, pick 고르기, fold 접힌 글, exam 캔들 상황 연습
+// 글 속의 {말}은 1~2번째 복습부터, [말]은 2~3번째 복습부터 가린다. 조각의 id와 순서가 말의 번호가 되므로 바꾸면 복습 기록이 어긋난다
+const Note=(()=>{
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),RE=/\{(.+?)\}|\[(.+?)\]/g;
+const mm=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+// 이어서 맞힌 횟수에 따라 몇 번 뒤의 복습에서 다시 가릴지. 모르면 바로 다음에 또 가린다.
+// 복습 날짜 자체가 점점 멀어지므로 길어도 세 번에 한 번은 가린다
+const SKIP=[1,2,2,3];
+const blank=()=>({round:1,rec:{},s:0,due:null,fix:[]});
+
+// M(번호, 글, 묶음)이 가릴 말을 처리한다. 묶음이 참인 말은 목록째 외우는 말이다
+function body(note,M,o){
+ const link=(s,n)=>s!=null&&o.vid?` <a class="at" href="https://youtu.be/${encodeURIComponent(o.vid)}?t=${+s}" target="_blank" rel="noopener" aria-label="${esc(n)} 영상 보기">${mm(+s)}</a>`:'';
+ const pick=note.b.find(b=>b.type==='pick'),on=o.fix.map(i=>pick?.l[i]?.[1]);
+ const B={
+  steps:b=>`<ol>${b.l.map((x,i)=>`<li class="${on.includes(i)?pick.tone:''}"><b>${i+1}</b><div><strong>${esc(x.n)}</strong>${link(x.sec,x.n)}<p>${M(b.id+i+'p',x.p)}</p>${x.s?`<p class="s">${M(b.id+i+'s',x.s)}</p>`:''}</div></li>`).join('')}</ol>`,
+  pairs:b=>`<dl>${b.l.map((x,i)=>`<div><dt>${esc(x[0])}</dt><dd>${M(b.id+i,x[1])}</dd></div>`).join('')}</dl>`,
+  table:b=>`${b.flow?`<p class="flow">${b.flow.map(x=>`<span>${esc(x)}</span>`).join('')}</p>`:''}<div class="chk"><div class="h">${b.head.map(x=>`<span>${esc(x)}</span>`).join('')}</div>${b.g.map((g,j)=>`<p class="gp">${esc(g.t)}</p>${g.l.map((x,i)=>{const p=b.id+j+'_'+i;return `<div><b>${M(p+'n',x.n,true)}${link(x.sec,'이 항목')}</b><span>${M(p+'a',x.a)}</span><span>${M(p+'b',x.b)}</span>${x.c?`<p class="s">${M(p+'c',x.c)}</p>`:''}</div>`}).join('')}`).join('')}</div>`,
+  text:b=>(b.l||[]).map((x,i)=>`<p class="ln">${M(b.id+i,x)}</p>`).join(''),
+  pick:b=>`<div class="chips ${b.tone}">${b.l.map((x,i)=>`<button data-a="fix" data-v="${i}" id="fix${i}" aria-pressed="${o.fix.includes(i)}">${esc(x[0])}</button>`).join('')}</div>`,
+  exam:b=>o.now?`<p class="s">${esc(b.hide)}</p>`:o.ex?exam(b,o.ex):''};
+ return `<p class="sub">${M('i',note.sub)}</p>`+note.b.map(b=>b.type==='fold'?`<section><details><summary>${esc(b.t)}</summary>${b.l.map(x=>`<p>${esc(x)}</p>`).join('')}</details></section>`
+  :`<section><h2>${esc(b.t)}${link(b.sec,b.t)}</h2>${(B[b.type]||B.text)(b)}</section>`).join('')+(note.from?`<p class="s from">${esc(note.from)}</p>`:'')}
+
+// 노트에 있는 가릴 말 전부. first는 처음 가릴 복습 차례
+function words(note){
+ const l=[],cnt={};
+ body(note,(id,t,g)=>{let n=0;for(const m of String(t??'').matchAll(RE)){const core=!!m[1];cnt[core]=(cnt[core]||0)+1;l.push({k:id+'-'+n++,g:!!g,first:note.once||g?1:(core?1:2)+(cnt[core]+1)%2})}return''},{fix:[]});
+ return l}
+// 이번 복습에 가릴 말. 목록째 외우는 말은 하나라도 차례가 되면 모두 함께 가린다
+function ready(l,rv){const d=w=>(rv.rec[w.k]?.n??w.first)<=rv.round,g=l.some(w=>w.g&&d(w));return l.filter(w=>d(w)||(w.g&&g))}
+function plan(note,rv){const l=words(note),p=ready(l,rv);return(p.length?p:l).map(w=>w.k)}
+// 복습을 마친 결과를 말마다 적고 다음 차례로 넘긴다. 다음에 가릴 말이 하나도 없으면 차례를 앞당긴다
+function commit(note,rv,now,miss){
+ for(const k of now){const c=miss.includes(k)?0:(rv.rec[k]?.c||0)+1;rv.rec[k]={c,n:rv.round+SKIP[Math.min(c,3)]}}
+ rv.round++;const l=words(note);
+ for(let i=0;i<9&&!ready(l,rv).length;i++)for(const k in rv.rec)rv.rec[k].n--}
+
+const html=(note,rv,rev,o)=>body(note,(id,t)=>{let n=0;return esc(t).replace(RE,(_,a,b)=>{
+ const k=id+'-'+n++,w=a||b,bad=rv.rec[k]?.c===0;
+ if(!rev?.now?.includes(k))return `<span class="k ${bad?'miss':''}">${w}</span>`;
+ const on=rev.open.includes(k),no=rev.miss.includes(k);
+ return `<button class="k ${on?(no?'no':'on'):'hid'+(bad?' again':'')}" id="k-${k}" data-a="word" data-v="${k}" aria-label="${on?w+(no?', 모르는 말로 표시함':''):'가린 말 열기'+(bad?', 지난번에 몰랐던 말':'')}">${w}</button>`})},{...o,fix:rv.fix||[],now:rev?.now});
+
+// ── 캔들 상황 연습. d 방향(1 위, -1 아래), g 방향 신호, tail 꼬리 방향, band 닿은 밴드 수 ──
+const rnd=n=>Math.floor(Math.random()*n);
+function make(){
+ const d=rnd(2)?1:-1,kind=rnd(5),g=[1,1,1,1,1]; // 0,1 들어갈 자리 / 2 진입 신호 부족 / 3 신호가 방향과 반대 / 4 점수 부족
+ const off=kind===4?3:kind===2||kind===3?rnd(2):rnd(3);for(const i of [1,2,3,4].sort(()=>Math.random()-.5).slice(0,off))g[i]=-1;
+ return{d,g:g.map(x=>x*d),tail:kind===3?-d:d,band:kind===2?1:2,ans:null}}
+function judge(b,q){
+ const same=q.tail===q.d,n=q.g.filter(x=>x===q.d).length+(same?1:0)+(same&&q.band===2?1:0),go=same&&q.band===2&&n>=b.need?q.d:0;
+ const t=!same?b.why.opp[q.d>0?0:1]:q.band<2?b.why.band:n<b.need?b.why.low:b.why.go;
+ return{go,why:esc(t).replace('%n',n).replace('%p',(n<7?'약 ':'')+Math.round(n/7*100)+'%')}}
+function pic(b,q){
+ const up=q.tail<0,y=v=>up?v:150-v,tip=q.band===2?22:42,bar=(x,a,z,c,e)=>`<path d="M${x} ${y(a)}V${y(z)}" stroke="#d2d2d2"/><rect x="${x-6}" y="${Math.min(y(c),y(e))}" width="12" height="${Math.abs(c-e)}" fill="#d2d2d2" stroke="none"/>`;
+ return `<svg viewBox="0 0 300 150" role="img" aria-label="${esc(b.alt[(up?0:2)+(q.band===2?0:1)])}"><path d="M10 ${y(48)}H215" stroke="#86e0c6"/><path d="M10 ${y(28)}H215" stroke="#86e0c6" stroke-dasharray="6 5"/><g fill="#ababab" stroke="none" font-size="13"><text x="222" y="${y(48)+4}">${esc(b.band[0])}</text><text x="222" y="${y(28)+4}">${esc(b.band[1])}</text></g>${bar(50,108,130,112,126)}${bar(85,92,120,97,114)}${bar(120,80,108,84,102)}${bar(155,66,96,71,90)}${bar(190,tip,90,72,86)}</svg>`}
+function exam(b,q){
+ const r=q.ans!=null&&judge(b,q);
+ return `<div class="ex"><ul>${b.rows.map((x,i)=>`<li><span>${esc(x[0])}</span><b class="${r?(q.g[i]===q.d?'ok':'ng'):''}">${esc(q.g[i]>0?x[1]:x[2])}</b></li>`).join('')}</ul>${pic(b,q)}${r
+  ?`<h3 id="res" tabindex="-1">${q.ans===r.go?'맞았어요':'다시 볼게요'}: ${esc(b.res[r.go>0?0:r.go<0?1:2])}</h3><p>${r.why}</p><button class="btn q" data-a="more" id="more">다른 상황 보기</button>`
+  :`<p class="s">${esc(b.ask)}</p><div class="feel">${b.btn.map((x,i)=>`<button class="btn q" data-a="ans" data-v="${[1,-1,0][i]}">${esc(x)}</button>`).join('')}</div>`}</div>`}
+return{blank,words,plan,commit,html,make};
+})();
