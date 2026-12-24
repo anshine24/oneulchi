@@ -21,7 +21,7 @@ function showScans(){const box=$('#scans'),t=$('[data-scan]');if(!box||!t||!S())
  for(const x of [...S().scans]){const s=scanS(x);if(s==='fail')continue;if(s!=='ok')break;
   const b=[t.value.trimEnd(),...scanJob(x).pages.map(p=>p.trim())].filter(Boolean).join('\n\n');
   if(b.length>50000){toast('글 칸이 꽉 찼어요. 지금 글을 먼저 담으면 이어서 넣어 드려요');break}
-  t.value=S().draft[t.id]=b;dropScan(x);got+=x.pages.length}
+  t.value=S().draft[t.id]=b;S().draft.shot=true;dropScan(x);got+=x.pages.length}
  const h=scanList();if(box.innerHTML!==h)box.innerHTML=h;
  if(got){save();toast(`사진 ${got}장의 글을 넣었어요. 틀린 글자가 없는지 봐 주세요`)}}
 // 앞서 올리지 못한 사진이 있으면 함께 보낸다
