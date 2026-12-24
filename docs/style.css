@@ -1,8 +1,9 @@
 /* 먹: 검정·흰색·민트. sel은 고른 상자와 정답(어두운 민트 바탕, 형광 민트 테두리), red는 오답 */
-:root{color-scheme:light dark;
---bg:light-dark(#fff,#0f0f0f);--ink:light-dark(#141414,#f3f3f3);--sub:light-dark(#5e5e5e,#ababab);--line:light-dark(#e2e2e2,#303030);--soft:light-dark(#f3f3f3,#1d1d1d);--blue:light-dark(#1a1a1a,#f0f0f0);--on:light-dark(#fff,#141414);--blueT:light-dark(#1a1a1a,#f3f3f3);--blueS:light-dark(#ececec,#2a2a2a);--mark:#86e0c6;--markInk:#0c2620;--red:light-dark(#c92a36,#ff8f92);--redS:light-dark(#ffe9ea,#45201f);--hero:light-dark(#1a1a1a,#222222);--heroInk:#fff;--heroSub:light-dark(#cfcfcf,#c6c6c6);--cta:#86e0c6;--ctaInk:#0c2620;
+/* 기기나 브라우저 설정과 상관없이 늘 어두운 화면으로 보인다 */
+:root{color-scheme:dark;
+--bg:#0f0f0f;--ink:#f3f3f3;--sub:#ababab;--line:#303030;--soft:#1d1d1d;--blue:#f0f0f0;--on:#141414;--blueT:#f3f3f3;--blueS:#2a2a2a;--mark:#86e0c6;--markInk:#0c2620;--red:#ff8f92;--redS:#45201f;--hero:#222222;--heroInk:#fff;--heroSub:#c6c6c6;--cta:#86e0c6;--ctaInk:#0c2620;
 --sel:#0e4335;--selInk:#c9fbea;--selLine:#2dffbd}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+html{background:var(--bg)}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Pretendard Variable",Pretendard,"Noto Sans KR",sans-serif;word-break:keep-all;overflow-wrap:anywhere;display:flex;flex-direction:column;-webkit-tap-highlight-color:transparent}
