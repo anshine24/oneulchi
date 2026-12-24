@@ -70,7 +70,7 @@ async function connect({onData,onState,merge}){
    for(const id of [...known.keys()])if(!(id in rows)&&removable(id)){known.delete(id);pending.set(id,null);n++}
    if(n){cache();state('saving');clearTimeout(timer);timer=setTimeout(flush,300)}
   },
-  flush,retry(){if(!uid)return false;state('saving');load();return true},
+  flush,refresh(){if(uid&&!document.hidden)load()},retry(){if(!uid)return false;state('saving');load();return true},
   // 책 사진. 본인 폴더에 올리고, 집 PC가 받아 갈 수 있게 30일짜리 주소를 함께 만든다
   // 사진은 한 장씩 만들어 올린다. 한꺼번에 줄이면 휴대폰 메모리가 모자랄 수 있다
   async putPages(mat,make){

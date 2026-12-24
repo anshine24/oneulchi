@@ -1,6 +1,6 @@
 """집 PC에서 도는 프로그램. 앱에 담긴 자료를 가져와 글을 뽑고, Claude로 요약노트를 써서 앱에 돌려준다.
 
-로그인할 때 창 없이 시작해 30초마다 새 자료가 있는지 묻는다. 받은 글과 기록은 이 PC의 data 폴더에만 남는다.
+로그인할 때 창 없이 시작해 10초마다 새 자료가 있는지 묻는다. 받은 글과 기록은 이 PC의 data 폴더에만 남는다.
 """
 import hashlib, json, logging, logging.handlers, os, secrets, socket, subprocess, sys, time, urllib.error, urllib.request
 from pathlib import Path
@@ -274,7 +274,7 @@ def main():
                     pass
         if "--once" in sys.argv:
             return
-        time.sleep(min(600, 30 * 2 ** min(off, 5)))
+        time.sleep(min(600, 10 * 2 ** min(off, 6)))
 
 
 if __name__ == "__main__":
