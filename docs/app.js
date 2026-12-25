@@ -193,7 +193,7 @@ const wall=()=>`<div class="w"><div class="top"><h1>오늘치</h1></div>${link.s
 function render(){
  if(!S){main.innerHTML=wall();nav.hidden=true;return}
  const f=document.activeElement,fid=main.contains(f)&&f.id,sel=fid&&f.type!=='date'?f.selectionStart:null;
- roll();const v=view();if(v==='today')pickMemo();const y=main.scrollTop,same=cur===v,fold=same&&!!main.querySelector('details[open]');main.innerHTML=V[v]();if(fold)main.querySelector('details').open=true;main.scrollTop=same?y:0;cur=v;
+ roll();const v=view();if(v==='today')pickMemo();const y=main.scrollTop,same=cur===v,fold=same?[...main.querySelectorAll('details')].map(d=>d.open):[];main.innerHTML=V[v]();if(fold.includes(true))main.querySelectorAll('details').forEach((d,i)=>{if(fold[i])d.open=true});main.scrollTop=same?y:0;cur=v;
  nav.hidden=['note','drill'].includes(v);
  nav.innerHTML=`<div>${NAV.map(n=>n[0]==='add'?`<button class="add" data-a="add" data-v="yt" aria-label="담기">${ic('plus')}</button>`:`<button data-a="go" data-v="${n[0]}" ${v===n[0]?'aria-current="page"':''}>${ic(n[2])}${n[1]}</button>`).join('')}</div>`;showLink();
  if(fid&&document.activeElement?.id!==fid){const n=document.getElementById(fid);if(n){n.focus({preventScroll:true});if(sel!=null)try{n.setSelectionRange(sel,sel)}catch{}}}
@@ -232,6 +232,8 @@ const ACT={
   const rv=rvOf(v);S.rev={m:v,now:Note.plan(S.notes[v],rv),open:[],miss:[]};cur='';go('note')},
  // 가린 말은 누르면 열리고, 한 번 더 누르면 모르는 말로 표시된다
  word(k){const v=S.rev;if(!v.open.includes(k))v.open.push(k);else v.miss=v.miss.includes(k)?v.miss.filter(x=>x!==k):[...v.miss,k];render()},
+ // 말해 보는 답안은 핵심 표현이 모두 한꺼번에 열린다
+ answer(id){const v=S.rev;v.open.push(...v.now.filter(k=>k.slice(0,k.lastIndexOf('-'))===id&&!v.open.includes(k)));render()},
  all(){S.rev.open=[...S.rev.now];render();$('.foot .btn')?.focus({preventScroll:true})},
  done1(){const v=S.rev,rv=rvOf(v.m),n=v.now.length,miss=v.miss.length;
   // 정한 날보다 먼저 한 복습은 날짜를 그대로 두고 몰랐던 말만 표시한다

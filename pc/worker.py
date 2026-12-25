@@ -250,6 +250,21 @@ def tidy_pages(raw, d):
         return {"pages": raw, "rough": True}
 
 
+def kinds():
+    """자료 종류별 기준. kinds 폴더에 이름.md를 더하면 종류가 늘어난다."""
+    return {f.stem: f.read_text("utf-8").strip() for f in sorted((HERE / "kinds").glob("*.md"))}
+
+
+def ask_note(prompt):
+    """공통 기준(prompt.md) 뒤에 종류별 기준을 붙여, 자료에 맞는 것을 Claude가 고르게 한다."""
+    all_ = kinds()
+    full = DATA / "prompt_full.md"
+    full.write_text((HERE / "prompt.md").read_text("utf-8") + "".join(f"\n## 종류: {k}\n{t}\n" for k, t in all_.items()), "utf-8")
+    schema = json.loads(json.dumps(notes.SCHEMA))
+    schema["properties"]["kind"]["enum"] = ["common", *all_]
+    return ask_claude(prompt, full, schema)
+
+
 def write_note(m, src):
     text = notes.listing(src)
     if len(text) > 400_000:
@@ -263,11 +278,12 @@ def write_note(m, src):
             prompt += f"\n지난번에 쓴 노트:\n{old.read_text('utf-8')}\n"
         prompt += "\n담은 사람이 고쳐 달라고 한 것(뒤의 것이 최근):\n" + "\n".join("- " + x for x in m["more"]) + "\n"
     prompt += "\n이 자료로 요약노트를 만드세요."
-    raw = ask_claude(prompt)
+    raw = ask_note(prompt)
     note, bad = notes.build(raw, src)
+    log.info("kind %s", raw.get("kind"))
     if bad:
         log.info("first draft problems: %d", len(bad))
-        raw2 = ask_claude(prompt + f"\n\n직전에 쓴 노트:\n{json.dumps(raw, ensure_ascii=False)}\n\n검사에서 걸린 곳입니다. 이곳만 고쳐 전체를 다시 쓰세요.\n" + "\n".join("- " + b for b in bad))
+        raw2 = ask_note(prompt + f"\n\n직전에 쓴 노트:\n{json.dumps(raw, ensure_ascii=False)}\n\n검사에서 걸린 곳입니다. 이곳만 고쳐 전체를 다시 쓰세요.\n" + "\n".join("- " + b for b in bad))
         note2, bad2 = notes.build(raw2, src)
         if note2 and (not note or len(bad2) <= len(bad)):
             raw, note, bad = raw2, note2, bad2

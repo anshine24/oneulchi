@@ -1,6 +1,7 @@
 // 요약노트를 그리고, 복습할 때 가릴 말을 고른다. 노트 내용은 개인 자료라 여기 두지 않고 저장소의 note: 줄에서 읽는다.
-// 노트 = {sub, from, b:[조각]}. 조각 종류: steps 순서나 단계, pairs 두 칸 표, table 세 칸 비교표, text 글, pick 고르기, fold 접힌 글, exam 캔들 상황 연습
+// 노트 = {sub, from, b:[조각]}. 조각 종류: steps 순서나 단계, pairs 두 칸 표, table 세 칸 비교표, text 글, talk 말해 보는 답안[질문, 핵심어, 답], pick 고르기, fold 접힌 글, exam 캔들 상황 연습
 // o = {말 번호:[틀린 선지 세 개, 가장 헷갈리는 것부터]}는 오답 복습의 선지다. 없으면 같은 노트의 다른 말로 채운다
+// talk의 답은 통째로 가렸다가 한꺼번에 연다. 답 안의 {핵심 표현}을 썼는지로 맞고 틀림을 정한다
 // 글 속의 {말}은 1~2번째 복습부터, [말]은 2~3번째 복습부터 가린다. 조각의 id와 순서가 말의 번호가 되므로 바꾸면 복습 기록이 어긋난다
 const Note=(()=>{
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),RE=/\{(.+?)\}|\[(.+?)\]/g;
@@ -18,6 +19,8 @@ function body(note,M,o){
   steps:b=>`<ol>${b.l.map((x,i)=>`<li class="${on.includes(i)?pick.tone:''}"><b>${i+1}</b><div><strong>${esc(x.n)}</strong>${link(x.sec,x.n)}<p>${M(b.id+i+'p',x.p)}</p>${x.s?`<p class="s">${M(b.id+i+'s',x.s)}</p>`:''}</div></li>`).join('')}</ol>`,
   pairs:b=>`<dl>${b.l.map((x,i)=>`<div><dt>${esc(x[0])}</dt><dd>${M(b.id+i,x[1])}</dd></div>`).join('')}</dl>`,
   table:b=>`${b.flow?`<p class="flow">${b.flow.map(x=>`<span>${esc(x)}</span>`).join('')}</p>`:''}<div class="chk"><div class="h">${b.head.map(x=>`<span>${esc(x)}</span>`).join('')}</div>${b.g.map((g,j)=>`<p class="gp">${esc(g.t)}</p>${g.l.map((x,i)=>{const p=b.id+j+'_'+i;return `<div><b>${M(p+'n',x.n,true)}${link(x.sec,'이 항목')}</b><span>${M(p+'a',x.a)}</span><span>${M(p+'b',x.b)}</span>${x.c?`<p class="s">${M(p+'c',x.c)}</p>`:''}</div>`}).join('')}`).join('')}</div>`,
+  talk:b=>`${o.now?'<p class="s">소리 내어 답해 본 뒤 여세요. 칠한 표현을 쓰지 못했다면 그 표현을 한 번 더 누르세요.</p>':''}<div class="talk">${b.l.map((x,i)=>{const id=b.id+i,p=`<p class="an">${M(id,x[2],'row')}</p>`;
+   return`<div><strong>${esc(x[0])}</strong><p class="s">${esc(x[1])}</p>${!o.now?p:!o.now.includes(id+'-0')?`<details><summary>답 보기</summary>${p}</details>`:o.open.includes(id+'-0')?p:`<button class="btn q" id="say-${id}" data-a="answer" data-v="${id}">답 열기</button>`}</div>`}).join('')}</div>`,
   text:b=>(b.l||[]).map((x,i)=>`<p class="ln">${M(b.id+i,x)}</p>`).join(''),
   pick:b=>`<div class="chips ${b.tone}">${b.l.map((x,i)=>`<button data-a="fix" data-v="${i}" id="fix${i}" aria-pressed="${o.fix.includes(i)}">${esc(x[0])}</button>`).join('')}</div>`,
   exam:b=>o.now?`<p class="s">${esc(b.hide)}</p>`:o.ex?exam(b,o.ex):''};
@@ -26,11 +29,11 @@ function body(note,M,o){
 
 // 노트에 있는 가릴 말 전부. first는 처음 가릴 복습 차례
 function words(note){
- const l=[],cnt={};
- body(note,(id,t,g)=>{let n=0;for(const m of String(t??'').matchAll(RE)){const core=!!m[1];cnt[core]=(cnt[core]||0)+1;l.push({k:id+'-'+n++,g:!!g,first:note.once||g?1:(core?1:2)+(cnt[core]+1)%2})}return''},{fix:[]});
+ const l=[],cnt={},lead=Object.values(cells(note)).reduce((n,c)=>n+(c.row?0:[...String(c.t??'').matchAll(RE)].filter(m=>m[1]).length),0)>36?3:2;let rows=0; // 외울 말이 아주 많으면 세 번에 나눠 처음 가린다
+ body(note,(id,t,g)=>{let n=0;const row=g==='row',at=row&&2+rows++%2;for(const m of String(t??'').matchAll(RE)){const core=!!m[1];cnt[core]=(cnt[core]||0)+1;l.push({k:id+'-'+n++,g:g===true,row:row?id:'',first:note.once||g===true?1:row?at:core?1+(cnt[core]-1)%lead:2+(cnt[core]+1)%2})}return''},{fix:[]});
  return l}
 // 이번 복습에 가릴 말. 목록째 외우는 말은 하나라도 차례가 되면 모두 함께 가린다
-function ready(l,rv){const d=w=>(rv.rec[w.k]?.n??w.first)<=rv.round,g=l.some(w=>w.g&&d(w));return l.filter(w=>d(w)||(w.g&&g))}
+function ready(l,rv){const d=w=>(rv.rec[w.k]?.n??w.first)<=rv.round,g=l.some(w=>w.g&&d(w)),rows=new Set(l.filter(d).map(w=>w.row));return l.filter(w=>d(w)||(w.g&&g)||(w.row&&rows.has(w.row)))}
 function plan(note,rv){const l=words(note),p=ready(l,rv);return(p.length?p:l).map(w=>w.k)}
 // 복습을 마친 결과를 말마다 적고 다음 차례로 넘긴다. 다음에 가릴 말이 하나도 없으면 차례를 앞당긴다
 function commit(note,rv,now,miss){
@@ -45,6 +48,7 @@ function cells(note){
  for(const b of note.b){
   if(b.type==='steps')b.l.forEach((x,i)=>{put(b.id+i+'p',`${b.t} · ${x.n}`,x.p,x.sec);put(b.id+i+'s',`${b.t} · ${x.n}`,x.s,x.sec)});
   else if(b.type==='pairs')b.l.forEach((x,i)=>put(b.id+i,`${b.t} · ${x[0]}`,x[1]));
+  else if(b.type==='talk')b.l.forEach((x,i)=>{put(b.id+i,`${b.t} · ${x[0]}`,x[2]);c[b.id+i].row=true});
   else if(b.type==='table')b.g.forEach((g,j)=>g.l.forEach((x,i)=>{const p=b.id+j+'_'+i,n=bare(x.n);
    put(p+'n',g.t,g.l.map((y,k)=>k===i?y.n:bare(y.n)).join(', '),x.sec);put(p+'a',`${n} · ${b.head[1]}`,x.a,x.sec);put(p+'b',`${n} · ${b.head[2]}`,x.b,x.sec);put(p+'c',n,x.c,x.sec)}));
   else if(b.id)(b.l||[]).forEach((x,i)=>put(b.id+i,b.t,x,b.sec))}
@@ -65,7 +69,7 @@ const html=(note,rv,rev,o)=>body(note,(id,t)=>{let n=0;return esc(t).replace(RE,
  const k=id+'-'+n++,w=a||b,bad=rv.rec[k]?.c===0;
  if(!rev?.now?.includes(k))return `<span class="k ${bad?'miss':''}">${w}</span>`;
  const on=rev.open.includes(k),no=rev.miss.includes(k);
- return `<button class="k ${on?(no?'no':'on'):'hid'+(bad?' again':'')}" id="k-${k}" data-a="word" data-v="${k}" aria-label="${on?w+(no?', 모르는 말로 표시함':''):'가린 말 열기'+(bad?', 지난번에 몰랐던 말':'')}">${w}</button>`})},{...o,fix:rv.fix||[],now:rev?.now});
+ return `<button class="k ${on?(no?'no':'on'):'hid'+(bad?' again':'')}" id="k-${k}" data-a="word" data-v="${k}" aria-label="${on?w+(no?', 모르는 말로 표시함':''):'가린 말 열기'+(bad?', 지난번에 몰랐던 말':'')}">${w}</button>`})},{...o,fix:rv.fix||[],now:rev?.now,open:rev?.open||[]});
 
 // ── 캔들 상황 연습. d 방향(1 위, -1 아래), g 방향 신호, tail 꼬리 방향, band 닿은 밴드 수 ──
 const rnd=n=>Math.floor(Math.random()*n);

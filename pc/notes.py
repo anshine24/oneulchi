@@ -3,23 +3,24 @@ import json, re, unicodedata
 
 S = {"type": "string"}
 ITEM = {"type": "object", "additionalProperties": False, "required": ["q"], "properties": {
-    "n": S, "p": S, "s": S, "a": S, "b": S, "c": S, "q": {"type": "string", "description": "근거가 되는 자료 원문. 글자 그대로"},
+    "n": S, "p": S, "s": S, "a": S, "b": S, "c": S, "k": S, "q": {"type": "string", "description": "근거가 되는 자료 원문. 글자 그대로"},
     "blanks": {"type": "array", "description": "이 항목의 빈칸마다 하나", "items": {"type": "object", "additionalProperties": False, "required": ["a", "wrong"], "properties": {
         "a": {"type": "string", "description": "빈칸 말 그대로, 괄호 없이"}, "wrong": {"type": "array", "minItems": 3, "maxItems": 3, "items": S}}}}}}
-SCHEMA = {"type": "object", "additionalProperties": False, "required": ["goal", "sub", "blocks"], "properties": {
+SCHEMA = {"type": "object", "additionalProperties": False, "required": ["goal", "kind", "sub", "blocks"], "properties": {
     "goal": {"type": "string", "description": "이 자료로 무엇을 할 수 있게 되려는지 한 줄"},
+    "kind": {"type": "string", "description": "자료 종류의 이름. 맞는 것이 없으면 common"},
     "sub": S,
-    "blocks": {"type": "array", "minItems": 1, "maxItems": 12, "items": {"type": "object", "additionalProperties": False, "required": ["type", "t"], "properties": {
-        "type": {"enum": ["steps", "pairs", "table", "text", "fold", "pick"]}, "t": S,
+    "blocks": {"type": "array", "minItems": 1, "maxItems": 15, "items": {"type": "object", "additionalProperties": False, "required": ["type", "t"], "properties": {
+        "type": {"enum": ["steps", "pairs", "table", "text", "fold", "pick", "talk"]}, "t": S,
         "items": {"type": "array", "items": ITEM},
         "head": {"type": "array", "items": S, "minItems": 3, "maxItems": 3},
         "groups": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["t", "items"], "properties": {"t": S, "items": {"type": "array", "items": ITEM}}}},
         "tone": {"enum": ["fix", "here"]},
         "choices": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["t", "step"], "properties": {"t": S, "step": {"type": "integer", "description": "steps 항목 번호, 1부터"}}}}}}}}}
-FIELDS = {"steps": "nps", "pairs": "np", "table": "nabc", "text": "p", "fold": "p"}
-NEED = {"steps": "np", "pairs": "np", "table": "nab", "text": "p", "fold": "p"}
+FIELDS = {"talk": "nkp", "steps": "nps", "pairs": "np", "table": "nabc", "text": "p", "fold": "p"}
+NEED = {"talk": "nkp", "steps": "np", "pairs": "np", "table": "nab", "text": "p", "fold": "p"}
 # 빈칸을 둘 수 있는 곳
-BLANK = {"steps": "ps", "pairs": "p", "table": "nabc", "text": "p", "fold": ""}
+BLANK = {"talk": "p", "steps": "ps", "pairs": "p", "table": "nabc", "text": "p", "fold": ""}
 RE = re.compile(r"\{(.+?)\}|\[(.+?)\]")
 IDS = "abcdefghjklmnop"  # i는 앱이 맨 위 한 줄에 쓴다
 
@@ -90,6 +91,12 @@ def build(raw, src):
                     bad.append(f"{here}: {k} 칸에는 빈칸을 두지 않습니다.")
                     t = re.sub(r"[{}\[\]]", "", t)
                 v[k] = t
+            if b["type"] == "talk" and not RE.search(v["p"]):
+                bad.append(f"{here}: 답(p)에서 꼭 써야 할 핵심 표현을 빈칸으로 표시하세요.")
+                lost += 1
+                continue
+            if b["type"] == "pairs" and raw.get("kind") == "language" and not re.search("[가-힣]", v["p"]) and re.search(r"[A-Za-z]{2}", RE.sub("", v["p"])):
+                bad.append(f"{here}: 외울 표현은 일부가 아니라 통째로 한 빈칸에 넣으세요: {v['p']}")
             at = find(x["q"])
             if at is None:
                 bad.append(f"{here}: q를 자료에서 찾지 못했습니다. 이어진 한 부분을 글자 그대로 옮기세요: {x['q'][:80]}")
@@ -141,6 +148,8 @@ def build(raw, src):
         if ty == "steps":
             o["l"] = [{**v, **sec(at)} for _, v, at, *_ in k]
             steps = steps or {n + 1: i for i, (n, *_) in enumerate(k)}
+        elif ty == "talk":
+            o["l"] = [[v["n"], v["k"], v["p"]] for _, v, *_ in k]
         elif ty == "pairs":
             o["l"] = [[v["n"], v["p"]] for _, v, *_ in k]
         else:
@@ -163,7 +172,8 @@ def build(raw, src):
     # 빈칸 검사
     texts = [t for o in final for t in strings(o)]
     words = [a or c for t in texts for a, c in RE.findall(t)]
-    seen = norm(" ".join([raw["sub"], *(RE.sub(" ", t) for t in texts)]))
+    # talk의 답은 복습할 때 통째로 가려지므로 다른 빈칸의 답이 들어 있어도 된다
+    seen = norm(" ".join([raw["sub"], *(RE.sub(" ", t) for o in final for t in (strings({**o, "l": [x[:2] for x in o["l"]]}) if o["type"] == "talk" else strings(o)))]))
     for w in dict.fromkeys(words):
         if len(norm(w)) >= 3 and norm(w) in seen:
             bad.append(f"빈칸 '{w}'의 답이 노트의 다른 곳에 그대로 보입니다. 다른 말로 바꾸거나 빈칸을 옮기세요.")
