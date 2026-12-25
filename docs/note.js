@@ -1,6 +1,6 @@
 // 요약노트를 그리고, 복습할 때 가릴 말을 고른다. 노트 내용은 개인 자료라 여기 두지 않고 저장소의 note: 줄에서 읽는다.
 // 노트 = {sub, from, b:[조각]}. 조각 종류: steps 순서나 단계, pairs 두 칸 표, table 세 칸 비교표, text 글, talk 말해 보는 답안[질문, 핵심어, 답], pick 고르기, fold 접힌 글, exam 캔들 상황 연습
-// o = {말 번호:[틀린 선지 세 개, 가장 헷갈리는 것부터]}는 오답 복습의 선지다. 없으면 같은 노트의 다른 말로 채운다
+// o = {말 번호:[틀린 선지 세 개, 가장 헷갈리는 것부터]}는 오답 복습의 선지다. 없으면 같은 노트의 다른 말로 채운다. 외국어 표현은 틀린 문법을 보고 외우지 않도록 늘 이렇게 한다
 // talk의 답은 통째로 가렸다가 한꺼번에 연다. 답 안의 {핵심 표현}을 썼는지로 맞고 틀림을 정한다
 // 글 속의 {말}은 1~2번째 복습부터, [말]은 2~3번째 복습부터 가린다. 조각의 id와 순서가 말의 번호가 되므로 바꾸면 복습 기록이 어긋난다
 const Note=(()=>{
@@ -58,8 +58,9 @@ function ask(note,k){
  const at=k.lastIndexOf('-'),c=cells(note)[k.slice(0,at)],n=+k.slice(at+1),l=c&&[...c.t.matchAll(RE)].map(m=>m[1]||m[2]);if(!l||l[n]==null)return null;
  const w=l[n],fill=f=>{let i=0;return esc(c.t).replace(RE,(_,a,b)=>i++===n?f(a||b):a||b)};
  let o=note.o?.[k];
- if(!o){const all=[...new Set(Object.values(cells(note)).flatMap(x=>[...x.t.matchAll(RE)].map(m=>m[1]||m[2])))].filter(x=>!l.includes(x));
-  o=all.sort((a,b)=>Math.abs(a.length-w.length)-Math.abs(b.length-w.length)).slice(0,3)}
+ if(!o){// 한글은 한글끼리, 외국어는 외국어끼리 고른다. 같은 조각의 말이 가장 헷갈리므로 먼저 쓴다
+  const ko=s=>/[가-힣]/.test(s),far=x=>Math.abs(x.length-w.length),from=ok=>Object.entries(cells(note)).filter(([id])=>ok(id)).flatMap(([,x])=>[...String(x.t??'').matchAll(RE)].map(m=>m[1]||m[2])).filter(x=>!l.includes(x)&&ko(x)===ko(w)).sort((a,b)=>far(a)-far(b));
+  o=[...new Set([...from(id=>id[0]===k[0]),...from(id=>id[0]!==k[0])])].slice(0,3)}
  // 빈칸 바로 뒤의 조사로 답이 드러나지 않게 두 꼴을 함께 적는다
  const J={은:'은(는)',는:'은(는)',이:'이(가)',가:'이(가)',을:'을(를)',를:'을(를)',과:'과(와)',와:'과(와)',으로:'(으)로',로:'(으)로',이라고:'(이)라고',라고:'(이)라고'},gap='<span class="gap" role="img" aria-label="빈칸"></span>';
  const t=fill(()=>gap).replace(/(<\/span>)(이라고|라고|으로|로|[은는이가을를과와])(?=[\s.,]|$)/,(_,a,b)=>a+J[b]);

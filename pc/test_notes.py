@@ -20,7 +20,7 @@ w3 = lambda a: [{"a": a, "wrong": ["make physical benefits", "propose touching b
 def en(p="{offer tangible benefits}", a="Not really. {I'd rather spend my budget} on more meaningful purposes."):
     return {"goal": "", "kind": "language", "sub": "소개", "blocks": [{"type": "pairs", "t": "표현", "items": [{"n": "실질적 이점을 제공하다", "p": p, "q": "offer tangible benefits", "blanks": w3(p.strip("{}"))}]},
         {"type": "talk", "t": "파트 1", "items": [{"n": "Do you like shopping?", "k": "아니다 · 의미 있는 데 쓰고 싶다", "p": a, "q": "I'd rather spend my budget", "blanks": w3("I'd rather spend my budget")}]}]}
-n3, bad = notes.build(en(), EN); assert not bad and n3["b"][1]["l"][0][1].startswith("아니다") and set(n3["o"]) == {"a0-0", "b0-0"}, (n3, bad)
+n3, bad = notes.build(en(), EN); assert not bad and n3["b"][1]["l"][0][1].startswith("아니다") and not n3["o"], (n3, bad)
 _, bad = notes.build(en(p="offer {tangible} benefits"), EN); assert any("통째로" in b for b in bad)
 _, bad = notes.build(en(a="Not really. I'd rather spend"), EN); assert any("핵심 표현" in b for b in bad)
 _, bad = notes.build(en(a="{I'd rather spend my budget} and offer tangible benefits"), EN); assert not any("다른 곳에" in b for b in bad)

@@ -106,6 +106,8 @@ def build(raw, src):
             wrong = {}
             for k, t in v.items():
                 for j, w in enumerate(a or c for a, c in RE.findall(t)):
+                    if raw.get("kind") == "language" and not re.search("[가-힣]", w):
+                        continue  # 앱이 같은 노트의 다른 표현으로 선지를 채운다
                     o = given.get(norm(w)) or []
                     if len({norm(w), *map(norm, o)} - {""}) != 4 or any(re.search(r"[{}\[\]]", y) for y in o):
                         bad.append(f"{here}: 빈칸 '{w}'의 틀린 선지 세 개를 blanks에 서로 다르게 적으세요.")
