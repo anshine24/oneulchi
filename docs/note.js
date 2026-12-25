@@ -29,8 +29,8 @@ function body(note,M,o){
 
 // 노트에 있는 가릴 말 전부. first는 처음 가릴 복습 차례
 function words(note){
- const l=[],cnt={},lead=Object.values(cells(note)).reduce((n,c)=>n+(c.row?0:[...String(c.t??'').matchAll(RE)].filter(m=>m[1]).length),0)>36?3:2;let rows=0; // 외울 말이 아주 많으면 세 번에 나눠 처음 가린다
- body(note,(id,t,g)=>{let n=0;const row=g==='row',at=row&&2+rows++%2;for(const m of String(t??'').matchAll(RE)){const core=!!m[1];cnt[core]=(cnt[core]||0)+1;l.push({k:id+'-'+n++,g:g===true,row:row?id:'',first:note.once||g===true?1:row?at:core?1+(cnt[core]-1)%lead:2+(cnt[core]+1)%2})}return''},{fix:[]});
+ const l=[],cnt={},lead=Object.values(cells(note)).reduce((n,c)=>n+(c.row?0:[...String(c.t??'').matchAll(RE)].filter(m=>m[1]).length),0)>36?3:2;let rows=0; // 외울 말이 아주 많으면 외국어 표현은 세 번에, 한국어로 된 요령은 두 번에 나눠 처음 가린다
+ body(note,(id,t,g)=>{let n=0;const row=g==='row',at=row&&2+rows++%2;for(const m of String(t??'').matchAll(RE)){const core=!!m[1],w=m[1]||m[2],part=lead===3&&/[가-힣]/.test(w)?2:lead,c=core?'c'+part:'n';cnt[c]=(cnt[c]||0)+1;l.push({k:id+'-'+n++,g:g===true,row:row?id:'',first:note.once||g===true?1:row?at:core?1+(cnt[c]-1)%part:2+(cnt[c]+1)%2})}return''},{fix:[]});
  return l}
 // 이번 복습에 가릴 말. 목록째 외우는 말은 하나라도 차례가 되면 모두 함께 가린다
 function ready(l,rv){const d=w=>(rv.rec[w.k]?.n??w.first)<=rv.round,g=l.some(w=>w.g&&d(w)),rows=new Set(l.filter(d).map(w=>w.row));return l.filter(w=>d(w)||(w.g&&g)||(w.row&&rows.has(w.row)))}
