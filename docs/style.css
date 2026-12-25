@@ -139,3 +139,4 @@ a.lk{display:inline-flex;align-items:center;min-height:44px;text-decoration:none
 #cam [hidden]{display:none}
 .scan{margin-top:10px;padding:4px 14px;min-height:52px;border-radius:12px;background:var(--soft);font-size:15px}
 .thumbs{display:flex;gap:6px;margin-block:6px}.thumbs img{width:44px;height:58px;object-fit:cover;border-radius:8px;background:var(--soft)}
+.keys{display:none;margin-top:8px}@media(hover:hover) and (pointer:fine){.keys{display:block}}

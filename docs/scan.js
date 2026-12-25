@@ -4,7 +4,7 @@
 const makeScan=({S,store,$,sheet,esc,toast,save,addSheet})=>{
 let camOff=!Camera.can();
 // 찍기와 고르기 단추. to: photo 책 사진으로 담기, scan 글 칸에 넣기
-const picks=(to,t)=>`<div class="shoot">${camOff?`<label class="btn q">카메라로 한 장씩 찍기<input type="file" data-to="${to}" accept="image/*" capture="environment"></label>`:`<button type="button" class="btn q" data-a="shoot" data-v="${to}">${t}</button>`}<label class="btn q">사진 고르기<input type="file" id="${to}" data-to="${to}" accept="image/*" multiple></label></div>`;
+const picks=(to,t)=>`<div class="shoot">${camOff?`<label class="btn q">카메라로 한 장씩 찍기<input type="file" data-to="${to}" accept="image/*" capture="environment"></label>`:`<button type="button" class="btn q" data-a="shoot" data-v="${to}">${t}</button>`}<label class="btn q">사진 고르기<input type="file" id="${to}" data-to="${to}" accept="image/*" multiple></label></div><p class="s keys">화면을 캡처한 뒤 여기서 Ctrl+V를 눌러도 됩니다.</p>`;
 const camera=(left,add,back,end)=>Camera.open({left,shot:add,drop:back,end(e){if(e)camOff=true;end();if(e)toast(e.name==='NotAllowedError'?'카메라 권한이 꺼져 있어요. 휴대폰 카메라로 한 장씩 찍을 수 있어요':'앱에서 카메라를 켜지 못했어요. 휴대폰 카메라로 한 장씩 찍을 수 있어요')}});
 
 // ── 찍어서 글 넣기 ── 사진을 올리면 집 PC가 읽는다. 담기 전에 다 읽으면 글 칸 끝에 이어 붙이고,

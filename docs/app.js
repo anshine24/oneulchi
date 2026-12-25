@@ -363,6 +363,10 @@ document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.tar
 document.addEventListener('submit',e=>{e.preventDefault();SUBMIT[e.target.dataset.f](e.target.dataset.k)});
 document.addEventListener('input',e=>{if(!S)return;const t=e.target;if(t.dataset.set)S.set[t.dataset.set]=t.value;else if(['find','quick','url','body','title','note','cm'].includes(t.id))S.draft[t.id]=t.value;if(t.id==='find')$('#mats').innerHTML=matList();save()});
 document.addEventListener('change',e=>{const to=e.target.dataset.to,l=[...e.target.files||[]];if(!to||!l.length)return;if(to==='photo')return addPhotos(l);pickScan(l);e.target.value=''});
+// 캡처한 화면 붙여넣기. 책 담기에서는 책 사진으로, 그 밖에는 메모로 받는다. 글이 함께 있으면(엑셀, 워드에서 복사) 글을 붙인다
+document.addEventListener('paste',e=>{const d=e.clipboardData,l=[...d?.files||[]].filter(f=>f.type.startsWith('image/'));if(!S||!l.length||d.getData('text/plain').trim()||$('#cam')?.open)return;
+ const f=sheet.open&&$('#sheet form'),k=f?f.dataset.f==='add'&&f.dataset.k:sheet.open||view()==='note'||view()==='drill'?null:'new';
+ if(k==='new'){e.preventDefault();ACT.add('txt');pickScan(l)}else if(k==='txt'){e.preventDefault();pickScan(l)}else if(k==='pic'){e.preventDefault();if(sending)return toast('사진을 올리는 중이에요');addPhotos(l)}});
 sheet.addEventListener('close',()=>document.body.append(toastEl));
 addEventListener('hashchange',()=>{sheet.open&&sheet.close();render()});
 render();
