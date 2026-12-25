@@ -79,6 +79,7 @@ async function connect({onData,onState,merge}){
    return api.signPages(out)},
   async signPages(ps){const {data,error}=await sb.storage.from('pages').createSignedUrls(ps,30*86400);if(error)throw error;
    return data.map((d,i)=>{if(!d.signedUrl)throw new Error('사진 주소를 만들지 못했어요');return{p:ps[i],u:d.signedUrl}})},
+  async used(){const {data,error}=await sb.rpc('pages_used');if(error)throw error;return+data||0},
   dropPages:ps=>sb.storage.from('pages').remove(ps),
   account:()=>account,unsent:()=>pending.size,
   async login(){const {error}=await sb.auth.signInWithOAuth({provider:'github',options:{redirectTo:location.origin+location.pathname}});return!error},

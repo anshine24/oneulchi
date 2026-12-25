@@ -140,3 +140,6 @@ a.lk{display:inline-flex;align-items:center;min-height:44px;text-decoration:none
 .scan{margin-top:10px;padding:4px 14px;min-height:52px;border-radius:12px;background:var(--soft);font-size:15px}
 .thumbs{display:flex;gap:6px;margin-block:6px}.thumbs img{width:44px;height:58px;object-fit:cover;border-radius:8px;background:var(--soft)}
 .keys{display:none;margin-top:8px}@media(hover:hover) and (pointer:fine){.keys{display:block}}
+.filebtn{position:relative;overflow:hidden;cursor:pointer}.filebtn input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.cut img{width:56px;height:76px;object-fit:cover;border-radius:8px;display:block;background:var(--soft)}.cut.dim{opacity:.55}.cut .s{margin-top:6px}.cut .bad{color:var(--red);display:block}.cut .chips{margin-top:12px}
+.cutb{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:10px}.cutb .st b{min-width:78px;font-size:14px;text-align:center}.cutb .lk{font-size:14px}

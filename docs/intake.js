@@ -1,6 +1,5 @@
 // 자료 담기 담당. 유튜브 주소 읽기, 책 사진 줄이기, 다른 앱에서 공유받은 것 꺼내기
 const Intake=(()=>{
-const MAX=40; // 노트 하나에 담는 사진 수. sw.js의 숫자도 함께 바꾼다
 const vid=s=>/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:[^\s#]*&)?v=|shorts\/|live\/|embed\/))([\w-]{11})(?![\w-])/.exec(String(s||''))?.[1]||null;
 // 글자 인식은 긴 변 1600이면 충분하다. 나중에 눈으로 대조할 것까지 생각해 2000으로 줄인다
 async function shrink(file){
@@ -15,5 +14,5 @@ async function shared(){
  for(let i=0;i<n;i++){const r=await c.match('photo-'+i);if(r)files.push(await r.blob())}
  for(const k of await c.keys())await c.delete(k);
  return{text,files}}
-return{MAX,vid,shrink,shared};
+return{vid,shrink,shared};
 })();

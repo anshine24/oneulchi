@@ -2,9 +2,10 @@
 
 로그인할 때 창 없이 시작해 10초마다 새 자료가 있는지 묻는다. 받은 글과 기록은 이 PC의 data 폴더에만 남는다.
 """
-import base64, hashlib, json, logging, logging.handlers, os, secrets, socket, subprocess, sys, time, urllib.error, urllib.request
+import base64, hashlib, json, logging, logging.handlers, os, re, secrets, socket, subprocess, sys, time, urllib.error, urllib.request
 from pathlib import Path
 
+import book
 import notes
 import tidy
 
@@ -114,24 +115,89 @@ def read_video(m, d):
     return {"t": title, "w": f"유튜브 · {who} · {max(1, round(n / 60))}분", "from": f"근거 영상: {who}, {title}. {how}".strip(), "unit": "sec", "lines": lines}
 
 
-def read_pages(m, d):
-    files = []
-    for i, p in enumerate(m["pages"]):
-        f = d / f"{i + 1}.jpg"
-        if not f.exists():
-            try:
-                with urllib.request.urlopen(p["u"], timeout=60) as r:
-                    f.write_bytes(r.read())
-            except urllib.error.HTTPError as e:
-                raise Stop("책 사진을 내려받지 못했어요. 사진을 다시 담아 주세요.") if e.code in (400, 403, 404) else Later(f"photo {e.code}")
-        files.append(str(f))
-    r = run([CFG["ocr_python"], str(HERE / "ocr.py"), str(d / "ocr.json"), *files], 900)
-    if r.returncode:
-        raise Later("ocr " + r.stderr[-300:])
-    pages = json.loads((d / "ocr.json").read_text("utf-8"))
-    if not any(p.strip() for p in pages):
+def photo(p, need=True):
+    """앱 보관함의 사진(사용자/자료/번호.jpg)을 이 PC의 data/자료/번호.jpg로 둔다. 책을 나눠도 같은 사진을 다시 받지 않는다."""
+    x = re.fullmatch(r"[\w-]+/([\w-]+)/(\d+)\.jpg", p["p"])
+    if not x:
+        raise Stop("책 사진의 주소가 잘못됐어요. 사진을 다시 담아 주세요.")
+    f = DATA / x[1] / f"{x[2]}.jpg"
+    if need and not f.exists():
+        f.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            with urllib.request.urlopen(p["u"], timeout=60) as r:
+                f.write_bytes(r.read())
+        except urllib.error.HTTPError as e:
+            raise Stop("책 사진을 내려받지 못했어요. 다시 시도를 눌러 주세요.") if e.code in (400, 403, 404) else Later(f"photo {e.code}")
+        except KeyError:
+            raise Stop("책 사진을 내려받지 못했어요. 다시 시도를 눌러 주세요.")
+    return f
+
+
+def read_pages(m, d, blank=False):
+    """쪽마다 읽은 글. 한 번 읽은 사진은 옆에 둔 번호.txt를 쓴다."""
+    files = [photo(p, need=False) for p in m["pages"]]
+    todo = [i for i, f in enumerate(files) if not f.with_suffix(".txt").exists()]
+    if todo:
+        for i in todo:
+            photo(m["pages"][i])
+        r = run([CFG["ocr_python"], str(HERE / "ocr.py"), str(d / "ocr.json"), *(str(files[i]) for i in todo)], 300 + 15 * len(todo))
+        if r.returncode:
+            raise Later("ocr " + r.stderr[-300:])
+        for i, t in zip(todo, json.loads((d / "ocr.json").read_text("utf-8"))):
+            files[i].with_suffix(".txt").write_text(t, "utf-8")
+    pages = [f.with_suffix(".txt").read_text("utf-8") for f in files]
+    if not blank and not any(p.strip() for p in pages):
         raise Stop("사진에서 글자를 찾지 못했어요. 더 밝고 또렷하게 찍어 주세요.")
     return pages
+
+
+def cut_book(m):
+    """통째로 담은 책을 어디서 나눌지 정한다. 쪽은 나눠 올린 묶음(parts)이 먼저 읽어 두었다."""
+    texts = []
+    for x in m["parts"]:
+        for n in range(1, x["n"] + 1):
+            f = DATA / x["id"] / f"{n}.txt"
+            if not re.fullmatch(r"[\w-]+", x["id"]) or not f.exists():
+                raise Stop("읽지 못한 사진이 있어요. 다시 시도를 눌러 주세요.")
+            texts.append(f.read_text("utf-8"))
+    n = len(texts)
+    listing = "\n".join(f'<사진 번호="{i + 1}">\n{book.gist(t)}\n</사진>' for i, t in enumerate(texts))
+    try:
+        out = ask_claude(f"책 제목: {m['t']}\n사진은 모두 {n}장입니다. 묶음으로 나누세요.\n{listing}", "cut.md", book.CUTS)
+        return {"cuts": book.cuts(out["parts"], n)}
+    except Exception as e:
+        if limited(e):
+            raise
+        log.info("cut %s %s", type(e).__name__, str(e)[:300])
+        return {"cuts": book.even(n), "rough": True}
+
+
+def clean_pages(m, d):
+    """읽은 글을 사진과 대조해 바로잡고, 사람이 볼 곳을 골라 book.json에 둔다."""
+    f = d / "book.json"
+    if f.exists():
+        return json.loads(f.read_text("utf-8"))
+    raw, pages, ask = read_pages(m, d), [], []
+    for a in range(0, len(raw), 5):
+        part, done = raw[a:a + 5], d / f"tidy{a}.json"  # 중간에 멈춰도 한 만큼은 남는다
+        if not done.exists():
+            text = "\n".join(f'<쪽 번호="{i + 1}">\n{t}\n</쪽>' for i, t in enumerate(part))
+            try:
+                got = book.check(ask_claude(f"사진 {len(part)}장과, 기계가 그 사진에서 차례로 읽은 글입니다. 사진과 대조해 바로잡으세요.\n{book.MORE}\n\n{text}", "tidy.md", book.PAGES,
+                                            [photo(p) for p in m["pages"][a:a + 5]], 300 + 60 * len(part)), part)
+            except Exception as e:
+                if limited(e):
+                    raise
+                log.info("clean %s %s", type(e).__name__, str(e)[:300])
+                got = part, [{"i": i, "q": t, "all": True, "why": "사진과 맞는지 확인하지 못했어요"} for i, t in enumerate(part)]
+            done.write_text(json.dumps(got, ensure_ascii=False), "utf-8")
+        p, q = json.loads(done.read_text("utf-8"))
+        pages += p
+        ask += [{**x, "i": x["i"] + a} for x in q]
+    out = {"pages": pages, "ask": ask}
+    f.write_text(json.dumps(out, ensure_ascii=False), "utf-8")
+    log.info("%s cleaned, %d pages, %d to check", m["id"], len(pages), len(ask))
+    return out
 
 
 def source(m, d):
@@ -143,7 +209,7 @@ def source(m, d):
     if m["k"] == "pic":
         return {"from": f"근거: {m['t']}, 책 사진 {len(m['read'])}장", "unit": "page",
                 "lines": [[i + 1, x] for i, t in enumerate(m["read"]) for x in t.split("\n") if x.strip()]}
-    return {"from": "직접 입력한 글", "unit": None, "lines": [[0, x] for x in m["text"].split("\n") if x.strip()]}
+    return {"from": "붙여 넣은 글", "unit": None, "lines": [[0, x] for x in m["text"].split("\n") if x.strip()]}
 
 
 # ── 노트 쓰기 ──
@@ -190,7 +256,7 @@ def write_note(m, src):
         raise Stop("자료가 너무 길어요. 나눠서 담아 주세요.")
     prompt = f"<자료 제목=\"{m['t'] if not m.get('auto') else src.get('t', '')}\">\n{text}\n</자료>\n"
     if m.get("note"):
-        prompt += f"\n꼭 넣을 것(담은 사람이 적음):\n{m['note']}\n"
+        prompt += f"\n꼭 넣을 것(담은 사람이 적음{', 책 전체에 대해 적은 것이라 이 자료에 없는 것은 넘기세요' if m.get('book') else ''}):\n{m['note']}\n"
     old = DATA / m["id"] / "raw.json"
     if m.get("more"):
         if old.exists():
@@ -213,19 +279,36 @@ def write_note(m, src):
 
 
 # ── 한 건 처리 ──
+def limited(e):
+    return str(e).startswith("claude") and "limit" in str(e).lower()
+
+
 def handle(m, job):
     d = DATA / m["id"]
     d.mkdir(parents=True, exist_ok=True)
     keep = {k: job[k] for k in ("t", "w", "pages") if job and job.get(k)}
     say = lambda s, **x: rpc("pc_put", id="job:" + m["id"], v={**keep, "n": m["ask"], "s": s, **x})
     try:
-        if m["k"] == "pic" and not m.get("read"):
+        if m.get("scan"):  # 메모는 읽은 글이 그대로 보이므로 한 번 다듬는다
             say("read")
             keep["pages"] = read_pages(m, d)
-            if m.get("scan"):  # 메모는 읽은 글이 그대로 보이므로 한 번 다듬는다
-                say("tidy")
-                keep.update(tidy_pages(keep["pages"], d))
+            say("tidy")
+            keep.update(tidy_pages(keep["pages"], d))
             return say("check")
+        if m.get("part"):  # 통째로 담은 책의 한 토막. 읽어만 둔다
+            say("read")
+            read_pages(m, d, blank=True)
+            return say("done")
+        if m["k"] == "book":
+            say("write")
+            return say("cut", **cut_book(m))
+        if m["k"] == "pic" and not m.get("read"):
+            keep.pop("pages", None)
+            say("tidy")
+            got = clean_pages(m, d)
+            if got["ask"] and len(m.get("fix") or []) != len(got["ask"]):
+                return say("check", ask=got["ask"])
+            m = {**m, "read": book.fixed(got["pages"], got["ask"], m.get("fix") or [])}
         if m["k"] == "yt":
             say("read")
         src = source(m, d)
@@ -240,13 +323,6 @@ def handle(m, job):
         say("fail", why=str(e))
 
 
-def todo(rows):
-    for r in rows:
-        m, j = r["mat"], r["job"] or {}
-        if m.get("st") != "off" and (j.get("n") != m["ask"] or j.get("s") in ("wait", "read", "tidy", "write")):
-            yield m, j
-
-
 def main():
     DATA.mkdir(exist_ok=True)
     if "--hash" in sys.argv:
@@ -257,8 +333,11 @@ def main():
         m = json.loads(Path(a[0]).read_text("utf-8"))
         d = DATA / m["id"]
         d.mkdir(exist_ok=True)
+        if m["k"] == "book":
+            return Path(a[1]).write_text(json.dumps(cut_book(m), ensure_ascii=False, indent=1), "utf-8") and None
         if m["k"] == "pic" and not m.get("read"):
-            m["read"] = read_pages(m, d)
+            got = {"pages": read_pages(m, d), "ask": []} if m.get("scan") else clean_pages(m, d)
+            m["read"] = book.fixed(got["pages"], got["ask"], m.get("fix") or [x["q"] for x in got["ask"]])
         if m.get("scan"):
             return Path(a[1]).write_text(json.dumps({"raw": m["read"], **tidy_pages(m["read"], d)}, ensure_ascii=False, indent=1), "utf-8") and None
         return Path(a[1]).write_text(json.dumps(write_note(m, source(m, d)), ensure_ascii=False, indent=1), "utf-8") and None
@@ -273,17 +352,26 @@ def main():
     tries, off = {}, 0
     while True:
         try:
-            rows, off = rpc("pc_pull"), 0
+            rows, off = rpc("pc_list"), 0
         except Exception as e:
             off += 1
             if off in (1, 10):
                 log.info("pull %s", e)
             rows = []
-        for m, j in todo(rows):
-            key = (m["id"], m["ask"])
+        did = False
+        for x in rows:
+            key = (x["id"], x["ask"])
             n, at = tries.get(key, (0, 0))
             if time.time() < at:
                 continue
+            try:
+                got = rpc("pc_get", id=x["id"])  # 할 차례가 왔을 때 최신 내용을 받는다. 그사이 지웠으면 없다
+            except Exception as e:
+                log.info("get %s", e)
+                break
+            if not got or got["mat"].get("ask") != x["ask"]:
+                continue
+            m, j = got["mat"], got["job"] or {}
             try:
                 handle(m, j)
                 tries.pop(key, None)
@@ -291,14 +379,18 @@ def main():
                 n += 1
                 tries[key] = (n, time.time() + min(3600, 120 * 2 ** n))
                 log.info("%s try %d: %s %s", m["id"], n, type(e).__name__, str(e)[:400])
-                limit = "limit" in str(e).lower() and str(e).startswith("claude")
+                limit = limited(e)
                 v = {**{k: j[k] for k in ("t", "w", "pages") if j.get(k)}, "n": m["ask"]}
-                v.update({"s": "wait", "why": "Claude 사용량이 찼어요. 풀리면 이어서 만듭니다." if limit else "잠시 막혀서 조금 뒤에 다시 해 봅니다."} if limit or n < 6
+                v.update({"s": "wait", "why": "Claude 사용량이 찼어요. 풀리면 이어서 만들어요." if limit else "잠시 막혀서 조금 뒤에 다시 해 봅니다."} if limit or n < 6
                          else {"s": "fail", "why": "여러 번 해 봤지만 만들지 못했어요. 나중에 다시 시도해 주세요."})
                 try:
                     rpc("pc_put", id="job:" + m["id"], v=v)
                 except Exception:
                     pass
+            did = True  # 한 건마다 목록을 새로 받는다. 책을 읽는 사이에 담은 메모가 오래 기다리지 않게 한다
+            break
+        if did:
+            continue
         if "--once" in sys.argv:
             return
         time.sleep(min(600, 10 * 2 ** min(off, 6)))

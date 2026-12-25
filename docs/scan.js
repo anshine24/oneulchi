@@ -22,7 +22,7 @@ const BIN='oneulchi-bin',bin=()=>{try{return JSON.parse(localStorage.getItem(BIN
 const binPics=l=>{setBin([...bin(),{at:Date.now(),l:l.map(p=>p.p)}]);setTimeout(sweep,11e3)};
 const dropScan=x=>{S().scans=S().scans.filter(y=>y.id!==x.id);binPics(x.pages)};
 let sweeping=false;
-async function sweep(){if(sweeping||!S()||!store())return;const used=new Set([...S().scans,...S().mats].flatMap(x=>(x.pages||[]).map(p=>p.p))),old=bin().filter(b=>Date.now()-b.at>1e4);if(!old.length)return;
+async function sweep(){if(sweeping||!S()||!store())return;const used=new Set([...S().scans,...S().mats,...S().parts].flatMap(x=>(x.pages||[]).map(p=>p.p))),old=bin().filter(b=>Date.now()-b.at>1e4);if(!old.length)return;
  sweeping=true;const gone=[];for(const b of old){const l=b.l.filter(p=>!used.has(p));try{if(!l.length||!(await store().dropPages(l))?.error)gone.push(b.at)}catch{}}
  setBin(bin().filter(b=>!gone.includes(b.at)));sweeping=false}
 const drop=ids=>{for(const x of S().scans.filter(x=>ids.includes(x.id)))dropScan(x)};

@@ -16,6 +16,7 @@ const ic=n=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></sv
 // ── 상태 S와 저장 줄(rows) 사이의 변환 ──
 // 저장되는 것: mat 자료, memo 메모(x 글, h 글의 하이라이트(mark.js), t 내 생각, add 나중에 덧붙인 말, sc 글자를 읽기 전인 사진(scan) 번호, done 완료한 때, mat 노트로 보낸 자료), set:seen 메모를 다시 보여 준 날, rv 자료별 복습 기록(no는 틀려서 오답 복습에 나올 말), wo 날짜별 운동, log 날짜별 복습 기록, set 설정, now 바쁜 날 표시
 // scan이 붙은 mat 줄은 자료가 아니라, 글 칸에 넣으려고 찍은 사진이다. 집 PC가 읽어 주면 글만 옮기고 지운다(scan.js)
+// part가 붙은 mat 줄은 통째로 담은 책의 한 토막이다(book.js)
 // 읽기만 하는 것: note 자료별 요약노트(형식은 note.js), plan:main 운동 계획. 예전 사지선다의 quiz, q 줄은 읽지도 지우지도 않는다
 // 이 기기에만 남는 것: 적던 글(draft), 하던 복습(rev)과 오답 복습(qz)
 // plan:main은 앱이 읽기만 하는 운동 계획이다. order 순서대로 돌고, 거른 날이 있으면 다음 순서부터 잇는다. 계획이 없으면 data.js의 PLAN을 쓴다
@@ -39,15 +40,15 @@ const filled=(m,j)=>{if(!m.auto||!j?.t)return m;const o={...m,t:j.t,w:j.w||m.w};
 function fromRows(rows){
  const of=p=>Object.entries(rows).filter(([k,v])=>k.startsWith(p+':')&&v).map(([k,v])=>[k.slice(p.length+1),v]);
  const gone=rows['set:gone']?.ids||[],mr=Object.fromEntries(of('mat'));
- const jobs=Object.fromEntries(of('job')),scans=of('mat').filter(([,v])=>v.scan).map(([,v])=>v).sort((a,b)=>a.at-b.at);scans.forEach(x=>delete mr[x.id]);
- return{gone,jobs,scans,plan:rows['plan:main']||null,mats:[...of('mat').filter(([k,v])=>!seed(k)&&!v.scan).map(([k,v])=>filled(v,jobs[k])).sort(byNew),...MATS.filter(m=>!gone.includes(m.id)).map(m=>({...m,...mr[m.id]}))],
+ const jobs=Object.fromEntries(of('job')),scans=of('mat').filter(([,v])=>v.scan).map(([,v])=>v).sort((a,b)=>a.at-b.at);scans.forEach(x=>delete mr[x.id]);const parts=of('mat').filter(([,v])=>v.part).map(([,v])=>v);
+ return{gone,jobs,scans,parts,plan:rows['plan:main']||null,mats:[...of('mat').filter(([k,v])=>!seed(k)&&!v.scan&&!v.part).map(([k,v])=>filled(v,jobs[k])).sort(byNew),...MATS.filter(m=>!gone.includes(m.id)).map(m=>({...m,...mr[m.id]}))],
   notes:Object.fromEntries(of('note')),rv:Object.fromEntries(of('rv').map(([k,v])=>[k,{...Note.blank(),...v}])),
   memos:of('memo').map(([,v])=>v).sort(byNew),wos:Object.fromEntries(of('wo')),logs:Object.fromEntries(of('log')),
   set:{...SET,...rows['set:main']},seen:{d:null,id:null,m:{},...rows['set:seen']},busyOn:rows['now:day']?.busyOn||null}}
 function toRows(S){
  const o={'set:main':S.set,'set:gone':{ids:S.gone},'set:seen':S.seen,'now:day':{busyOn:S.busyOn}};
  S.mats.forEach(m=>o['mat:'+m.id]=seed(m.id)?{id:m.id,st:m.st}:m);
- S.scans.forEach(m=>o['mat:'+m.id]=m);
+ [...S.scans,...S.parts].forEach(m=>o['mat:'+m.id]=m);
  S.memos.forEach(m=>o['memo:'+m.id]=m);
  for(const k in S.rv)o['rv:'+k]=S.rv[k];
  for(const d in S.wos)if(d===day()||S.wos[d].feel||S.wos[d].items.some(x=>x.sets.some(s=>s.ok)))o['wo:'+d]=S.wos[d];
@@ -84,8 +85,8 @@ const withUndo=(m,f)=>{const b=JSON.stringify(S);f();toast(m,()=>{S={...JSON.par
 // 자료의 상태: off 복습하지 않음, wait 노트가 아직 없음, new 노트를 처음 읽기 전, ready 복습 중
 // 맡긴 자료가 노트가 되기까지: wait PC를 기다림, read 글 뽑는 중, check 글 확인 필요, write 노트 쓰는 중, fail 실패. 맡기지 않았거나 다 됐으면 null
 const stage=m=>{const j=S.jobs[m.id];return!m.ask||m.st==='off'?null:j?.n!==m.ask?'wait':j.s==='done'?null:j.s};
-const STAGE={check:'글자 확인',write:'노트 쓰는 중',fail:'만들지 못함'};
-const stageSay=m=>{const g=stage(m),w=m.k==='yt'?'자막':'글자';return g==='wait'?(m.k==='txt'||m.read?'노트 쓰기 전':w+' 읽기 전'):g==='read'?w+' 읽는 중':STAGE[g]};
+const STAGE={check:'글자 확인',cut:'나눌 곳 확인',tidy:'사진과 대조 중',write:'노트 쓰는 중',fail:'만들지 못함'};
+const stageSay=m=>{const g=stage(m);if(m.k==='book'&&g==='wait'){const n=Book.readN(m);return n?`${m.total}장 중 ${n}장 읽음`:'글자 읽기 전'}if(m.k==='book'&&g==='write')return'나눌 곳 찾는 중';const w=m.k==='yt'?'자막':'글자';return g==='wait'?(m.k==='txt'||m.read||m.fix?'노트 쓰기 전':w+' 읽기 전'):g==='read'?w+' 읽는 중':STAGE[g]};
 const stat=m=>m.st==='off'?'off':!S.notes[m.id]?'wait':m.st==='ready'&&S.rv[m.id]?.due?'ready':'new';
 const rvOf=id=>S.rv[id]||(S.rv[id]=Note.blank());
 const due=()=>S.mats.filter(m=>stat(m)==='ready'&&S.rv[m.id]?.due&&S.rv[m.id].due<=day()).sort((a,b)=>S.rv[a.id].due<S.rv[b.id].due?-1:1);
@@ -183,7 +184,7 @@ const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()
 function matList(){
  const f=(S.draft.find||'').trim(),l=S.mats.filter(m=>m.t.includes(f));
  return l.map(m=>{const s=stat(m),g=stage(m),nx=S.rv[m.id]?.due;
- return `<li><button class="row" data-a="mat" data-v="${m.id}"><span class="ic" style="background:var(--soft)">${ic(m.k)}</span><span class="g"><h3>${esc(m.t)}</h3><small>${esc(m.w)}</small></span><span class="tag ${g==='check'||s==='new'?'y':g==='fail'?'r':s==='ready'?'b':''}">${g?stageSay(m):s==='wait'?'노트 없음':s==='off'?'복습 안 함':s==='new'?'새 노트':nx<=day()?'오늘 복습':when(nx)}</span></button></li>`}).join('')||`<li class="empty">${f?'찾는 자료가 없어요.':'아직 담은 자료가 없어요.'}</li>`}
+ return `<li><button class="row" data-a="mat" data-v="${m.id}"><span class="ic" style="background:var(--soft)">${ic(m.k==='book'?'book':m.k)}</span><span class="g"><h3>${esc(m.t)}</h3><small>${esc(m.w)}</small></span><span class="tag ${g==='check'||g==='cut'||s==='new'?'y':g==='fail'?'r':s==='ready'?'b':''}">${m.k==='book'&&!m.ask?`<span data-up="${esc(m.id)}">${Book.upSay(m)}</span>`:g?stageSay(m):s==='wait'?m.book?'보관 중':'노트 없음':s==='off'?'복습 안 함':s==='new'?'새 노트':nx<=day()?'오늘 복습':when(nx)}</span></button></li>`}).join('')||`<li class="empty">${f?'찾는 자료가 없어요.':'아직 담은 자료가 없어요.'}</li>`}
 const NAV=[['learn','자료','book'],['today','오늘','home'],['add','','plus'],['workout','운동','gym'],['memo','메모','memo']];
 let cur='';
 const view=()=>{const h=location.hash.slice(1);return !V[h]||(h==='note'&&S&&!S.notes[S.rev?.m])||(h==='drill'&&S&&!S.qz)?'today':h};
@@ -201,20 +202,22 @@ const go=v=>{if(location.hash!=='#'+v)try{history.pushState(null,'','#'+v)}catch
 const open=h=>{sheet.innerHTML=h;if(!sheet.open)sheet.showModal();sheet.scrollTop=0;showLink()};
 const head=t=>`<div class="row sp"><h2>${t}</h2><button class="ic" data-a="close" aria-label="닫기">${ic('x')}</button></div>`;
 
-const KIND=[['yt','유튜브'],['pic','책'],['txt','메모']];
+const KIND=[['yt','유튜브'],['pic','책·글'],['txt','메모']];
 const {picks,camera,sendScan,shootScan,pickScan,dropScan,showScans,scanBox,scanCard,free,fill,drop,binPics,sweep,sent,unsend,rescan,memoSay,memoPics,memoBox,thumbs}=makeScan({S:()=>S,store:()=>store,$,sheet,esc,toast,save,addSheet});
+const Book=makeBook({S:()=>S,store:()=>store,$,sheet,esc,toast,save,render,open,head,withUndo,binPics});
 let photos=[],sending=false;
-const addPhotos=l=>{const a=[...l].slice(0,Intake.MAX-photos.length);for(const b of a)photos.push({b,u:URL.createObjectURL(b)});addSheet('pic');if(a.length<l.length)toast(`${Intake.MAX}장까지만 담을 수 있어 나머지 사진은 뺐어요`)};
-function waitBox(m){const s=stage(m),p=t=>`${m.pages&&['wait','read'].includes(s)?thumbs(m.pages.slice(0,5)):''}<p style="margin-top:14px">${t}</p>`,b=(a,t)=>`<div class="acts"><button class="btn y" data-a="${a}" data-v="${esc(m.id)}">${t}</button></div>`;
- return !s?p('요약노트는 아직 없어요.')+(m.k==='yt'&&!m.vid||m.k==='pic'&&!m.pages||m.k==='txt'&&!m.text?'':b('ask','노트 만들기'))
- :s==='check'?p('사진에서 글을 읽었어요. 틀린 글자가 없는지 한 번 봐 주세요.')+b('check','읽은 글 확인')
+const addPhotos=l=>{for(const b of l)photos.push({b,u:URL.createObjectURL(b)});addSheet('pic')};
+function waitBox(m){if(m.k==='book'&&!m.ask)return Book.upBox(m);const s=stage(m),p=t=>`${m.pages?.some(p=>p.u)&&['wait','read'].includes(s)?thumbs(m.pages.slice(0,5)):''}<p style="margin-top:14px">${t}</p>`,b=(a,t)=>`<div class="acts"><button class="btn y" data-a="${a}" data-v="${esc(m.id)}">${t}</button></div>`;
+ return s==='cut'?p('책을 어디서 나눌지 정했어요. 제목과 쪽만 훑어보면 됩니다.')+b('cut','나눌 곳 확인')
+ :!s?p(m.book?'보관해 둔 묶음이에요. 원할 때 노트로 만드세요.':'요약노트는 아직 없어요.')+(m.k==='yt'&&!m.vid||m.k==='pic'&&!m.pages||m.k==='txt'&&!m.text?'':b('ask','노트 만들기'))
+ :s==='check'?S.jobs[m.id].ask?p(`Claude가 확실하지 않은 ${S.jobs[m.id].ask.length}곳을 표시했어요. 그곳만 봐 주세요.`)+b('check','글자 확인'):p('사진에서 글을 읽었어요. 틀린 글자가 없는지 한 번 봐 주세요.')+b('check','읽은 글 확인')
  :s==='fail'?p(esc(S.jobs[m.id].why||'노트를 만들지 못했어요.'))+b('ask','다시 시도')
  :s==='wait'&&S.jobs[m.id]?.why?p(esc(S.jobs[m.id].why))
- :p({wait:stageSay(m)+'이에요. 집 PC가 켜지면 이어서 만들어요. 앱은 닫아도 됩니다.',read:(m.k==='yt'?'자막을':'글자를')+' 읽는 중이에요.',write:'요약노트를 쓰는 중이에요. 몇 분 걸려요.'}[s])}
+ :p({wait:stageSay(m)+'이에요. 집 PC가 켜지면 이어서 만들어요. 앱은 닫아도 됩니다.',read:(m.k==='yt'?'자막을':'글자를')+' 읽는 중이에요.',tidy:'글자를 읽고 사진과 대조하는 중이에요. 장수가 많으면 몇 분 걸려요.',write:m.k==='book'?'나눌 곳을 찾는 중이에요.':'요약노트를 쓰는 중이에요. 몇 분 걸려요.'}[s])}
 function addSheet(k){const d=S.draft;
  open(`${head('담기')}<div class="chips">${KIND.map(x=>`<button data-a="add" data-v="${x[0]}" aria-pressed="${k===x[0]}">${x[1]}</button>`).join('')}</div><form data-f="add" data-k="${k}">
  ${k==='yt'?`<label class="f" for="url">영상 링크<input id="url" inputmode="url" placeholder="https://youtu.be/..." value="${esc(d.url)}"></label><p class="s" style="margin-top:6px">집 PC가 자막을 뽑아 요약노트를 만듭니다. 유튜브의 공유 버튼에서 오늘치를 골라도 담겨요.</p>`
- :k==='pic'?`${photos.length?`<div class="shots">${photos.map((p,i)=>`<div><img src="${p.u}" alt="${i+1}번째 사진" loading="lazy" decoding="async"><button type="button" class="ic" data-a="unphoto" data-v="${i}" aria-label="${i+1}번째 사진 빼기">${ic('x')}</button></div>`).join('')}</div>`:''}${picks('photo',photos.length?'이어서 찍기':'바로 찍기')}<p class="s" style="margin-top:10px">읽는 순서대로 담아 주세요. 한 노트에 ${Intake.MAX}장까지 되고, 20장 안쪽이 알맞아요.</p>`
+ :k==='pic'?`${photos.length?`<div class="shots">${photos.slice(0,30).map((p,i)=>`<div><img src="${p.u}" alt="${i+1}번째 사진" loading="lazy" decoding="async"><button type="button" class="ic" data-a="unphoto" data-v="${i}" aria-label="${i+1}번째 사진 빼기">${ic('x')}</button></div>`).join('')}</div><p class="s" style="margin-top:8px">사진 ${photos.length}장${photos.length>30?', 앞의 30장만 보여요':''}</p>`:''}${picks('photo',photos.length?'이어서 찍기':'바로 찍기')}<p class="s" style="margin-top:10px">읽는 순서대로 담아 주세요. ${Book.WHOLE}장이 넘으면 내용에 따라 나눌 곳을 먼저 제안해요. 책 한 권을 한꺼번에 담아도 됩니다.</p>${photos.length&&!d.src?'':`<label class="f" for="src">글 붙여넣기<textarea id="src" rows="5" placeholder="웹 글이나 전자책 본문을 복사해 붙여 넣으세요">${esc(d.src)}</textarea></label><p class="s" style="margin-top:6px">전체 선택으로 복사해 메뉴나 광고가 섞여도 노트에는 본문만 들어가요.</p>`}`
  :k==='txt'?`<label class="f" for="body">글<textarea id="body" data-scan maxlength="50000" placeholder="붙여 넣거나 직접 적으세요">${esc(d.body)}</textarea></label>${scanBox()}<label class="f" for="cm">내 생각<textarea id="cm" maxlength="5000" placeholder="이런 거 해 보고 싶다">${esc(d.cm)}</textarea></label>`:''}
  ${k==='txt'?'':`<label class="f" for="title">제목<input id="title" value="${esc(d.title)}"></label>`}${k==='yt'||k==='pic'?`<label class="f" for="note">꼭 기억할 것 <span class="s">선택</span><textarea id="note" maxlength="20000" placeholder="적어 두면 노트에 꼭 넣습니다">${esc(d.note)}</textarea></label>`:''}
  <div class="acts"><button class="btn" ${sending?'disabled':''}>${sending?'사진 올리는 중':'담기'}</button></div></form>`)}
@@ -256,21 +259,25 @@ const ACT={
  mat(v){const m=S.mats.find(x=>x.id===v),s=stat(m),url=/^https:\/\/\S+$/.test(m.url||'')?m.url:m.vid?'https://youtu.be/'+encodeURIComponent(m.vid):'';
   open(`${head(esc(m.t))}<p class="s">${esc(m.w)}</p>${m.note?`<p class="ctx">${esc(m.note)}</p>`:''}${url?`<a class="lk" href="${esc(url)}" target="_blank" rel="noopener">영상 열기</a>`:''}
   ${s==='wait'||stage(m)?waitBox(m):s==='off'?'<p style="margin-top:14px">복습에 나오지 않는 자료예요.</p>':s==='ready'?`<p style="margin-top:14px">다음 복습 ${when(S.rv[v].due)}</p>`:''}
-  <div class="acts">${s==='new'||s==='ready'?`<button class="btn" data-a="note" data-v="${v}">노트 보기</button>`:''}${s==='new'&&m.ask&&!stage(m)?`<button class="btn q" data-a="redo" data-v="${esc(v)}">고쳐서 다시 만들기</button>`:''}<button class="btn q" data-a="delmat" data-v="${v}" style="color:var(--red)">자료 삭제</button></div>`)},
- delmat(v){sheet.close();withUndo('자료를 삭제했어요',()=>{const m=S.mats.find(m=>m.id===v);if(m?.pages)binPics(m.pages);S.mats=S.mats.filter(m=>m.id!==v);if(seed(v))S.gone=[...S.gone,v];if(S.rev?.m===v)S.rev=null;if(S.qz?.l.some(c=>c.m===v))S.qz=null})},
+  <div class="acts">${s==='new'||s==='ready'?`<button class="btn" data-a="note" data-v="${v}">노트 보기</button>`:''}${s==='new'&&m.ask&&!stage(m)?`<button class="btn q" data-a="redo" data-v="${esc(v)}">고쳐서 다시 만들기</button>`:''}<button class="btn q" data-a="delmat" data-v="${v}" style="color:var(--red)">자료 삭제</button>${(s==='new'||s==='ready')&&m.k==='pic'&&m.pages&&!stage(m)?`<button class="btn q" data-a="nopages" data-v="${esc(v)}">책 사진만 지우기</button>`:''}</div>`)},
+ nopages(v){sheet.close();withUndo('책 사진을 지웠어요. 노트는 그대로예요',()=>{const m=S.mats.find(m=>m.id===v);binPics(m.pages);delete m.pages})},
+ cut(v){Book.cutSheet(v)},cutm(v){const[i,o]=v.split(',');Book.cutEdit.mode(+i,o);save();Book.cutSheet(S.draft.cut.id,1)},cuta(v){const[i,d]=v.split(',');Book.cutEdit.move(+i,+d);save();Book.cutSheet(S.draft.cut.id,1)},cutj(i){Book.cutEdit.join(+i);save();Book.cutSheet(S.draft.cut.id,1)},cuts(i){Book.cutEdit.split(+i);save();Book.cutSheet(S.draft.cut.id,1)},
+ uprest(v){sheet.close();Book.rest(v);render()},upend(v){sheet.close();Book.enough(v);render()},
+ delmat(v){sheet.close();withUndo('자료를 삭제했어요',()=>{const m=S.mats.find(m=>m.id===v);if(m?.pages)binPics(m.pages);if(m?.k==='book'){binPics(Book.partsOf(v).flatMap(x=>x.pages));S.parts=S.parts.filter(x=>x.part!==v)}S.mats=S.mats.filter(m=>m.id!==v);if(seed(v))S.gone=[...S.gone,v];if(S.rev?.m===v)S.rev=null;if(S.qz?.l.some(c=>c.m===v))S.qz=null})},
  add(k){addSheet(k);if(k==='txt')showScans()},
  unscan(v){if(!v){unsend();return showScans()}const x=S.scans.find(y=>y.id===v);if(x)dropScan(x);render();showScans()},
  scanup(){sendScan()},
  async ask(v){let m=S.mats.find(x=>x.id===v);
   // 책 사진의 주소는 30일짜리라 다시 맡길 때 새로 받는다
+  if(m.k==='book'){try{for(const x of Book.partsOf(v)){const l=await store.signPages(x.pages.map(p=>p.p)),y=S.parts.find(y=>y.id===x.id);if(y){y.pages=l;y.ask++}}}catch{return toast('연결을 확인하고 다시 눌러 주세요')}m=S.mats.find(x=>x.id===v);if(!m)return}
   if(m.pages&&!m.read){try{const l=await store.signPages(m.pages.map(p=>p.p));m=S.mats.find(x=>x.id===v);if(!m)return;m.pages=l}catch{return toast('연결을 확인하고 다시 눌러 주세요')}}
   m.ask=(m.ask||0)+1;sheet.close();render();toast('집 PC에 맡겼어요')},
- check(v){const m=S.mats.find(x=>x.id===v),j=S.jobs[v];if(!m||!j?.pages)return;
+ check(v){const m=S.mats.find(x=>x.id===v),j=S.jobs[v];if(!m)return;if(j?.ask)return open(`${head('글자 확인')}${Book.doubts(m,j.ask)}`);if(!j?.pages)return;
   open(`${head('읽은 글 확인')}<p class="s">사진과 비교해서 틀린 글자만 고쳐 주세요. 이 글이 노트의 근거가 됩니다.</p><form data-f="check" data-k="${esc(v)}">${j.pages.map((t,i)=>`<section class="sec"><a href="${esc(m.pages[i]?.u)}" target="_blank" rel="noopener"><img class="page" src="${esc(m.pages[i]?.u)}" alt="${i+1}번째 사진"></a><label class="f" for="pg${i}">${i+1}번째 사진의 글<textarea id="pg${i}" rows="12" maxlength="20000">${esc(t)}</textarea></label></section>`).join('')}<div class="acts"><button class="btn y">이 글로 노트 만들기</button></div></form>`)},
  shoot(to){
   if(to==='scan')return shootScan();
-  if(sending)return;if(photos.length>=Intake.MAX)return toast(`한 노트에 ${Intake.MAX}장까지 담을 수 있어요`);
-  camera(Intake.MAX-photos.length,b=>{const u=URL.createObjectURL(b);photos.push({b,u,small:true});return u},()=>{URL.revokeObjectURL(photos.pop().u);return photos.at(-1)?.u},()=>addSheet('pic'))},
+  if(sending)return;
+  camera(Infinity,b=>{const u=URL.createObjectURL(b);photos.push({b,u,small:true});return u},()=>{URL.revokeObjectURL(photos.pop().u);return photos.at(-1)?.u},()=>addSheet('pic'))},
  unphoto(i){photos.splice(+i,1).forEach(p=>URL.revokeObjectURL(p.u));addSheet('pic')},
  redo(v){open(`${head('노트 다시 만들기')}<form data-f="redo" data-k="${esc(v)}"><label class="f" for="more">어떻게 고칠까요?<textarea id="more" maxlength="2000" placeholder="예: 빈칸을 줄이고 표로 정리해 줘"></textarea></label><p class="s" style="margin-top:6px">새 노트가 지금 노트를 대신합니다.</p><div class="acts"><button class="btn y">집 PC에 맡기기</button></div></form>`)},
  set(v){const[i,j]=v.split(',');const s=W().items[i].sets[j];s.ok=!s.ok;render()},
@@ -346,32 +353,40 @@ const SUBMIT={
    if(shot&&!sc.length){S.draft={};go('memo');ACT.hl(id);return toast('담았어요')}
    S.draft={};sheet.close();go('memo');return toast(sc.length?'담았어요. 글은 집 PC가 읽는 대로 채워져요':'담았어요')}
   else{if(sending)return;const vid=Intake.vid(g('url')),id='n'+Date.now();let pages;
-   if(k==='yt'&&!vid)return toast('유튜브 영상 링크를 넣어 주세요');if(k==='pic'&&!photos.length)return toast('사진을 골라 주세요');
+   if(k==='yt'&&!vid)return toast('유튜브 영상 링크를 넣어 주세요');const src=k==='pic'?Book.tidyText(S.draft.src||''):'';if(k==='pic'&&!photos.length&&!src)return toast('사진을 고르거나 글을 붙여 넣어 주세요');if(src&&photos.length)return toast('사진과 글은 따로 담아 주세요. 둘 중 하나를 비우면 됩니다');if(src.length>Book.LONG)return toast(`글이 너무 길어요. ${Book.LONG/10000}만 자까지 담을 수 있어요(지금 ${Math.ceil(src.length/10000)}만 자)`);
    if(k==='yt'&&S.mats.some(m=>m.vid===vid))return toast('이미 담은 영상이에요');
    const t=g('title'),note=g('note');
+   if(src){const n=Book.addText(t,note,src);S.draft={};sheet.close();go('learn');return toast(n>1?`글이 길어 ${n}개로 나눴어요. ${n>3?'앞의 3개부터 노트로 만들고 나머지는 보관해요':'노트는 집 PC가 켜지면 만들어요'}`:'담았어요. 노트는 집 PC가 켜지면 만들어요')}
+   if(k==='pic'&&photos.length>Book.WHOLE){if(Book.sending())return toast('다른 책을 올리는 중이에요. 끝나면 담아 주세요');sending=true;const ok=await Book.room(photos.length);sending=false;if(!ok||!S)return;
+    const l=photos;photos=[];S.draft={};Book.begin({t,note},l);sheet.close();return go('learn')}
    if(k==='pic'){sending=true;addSheet('pic');
     try{pages=await store.putPages(id,photos.map((p,i)=>()=>{const b=$('#sheet .acts .btn');if(b)b.textContent=`사진 올리는 중 ${i+1}/${photos.length}`;return p.small?p.b:Intake.shrink(p.b)}))}catch{sending=false;addSheet('pic');return toast('사진을 올리지 못했어요. 연결을 확인하고 다시 눌러 주세요')}
     sending=false;photos.forEach(p=>URL.revokeObjectURL(p.u));photos=[]}
    newMat({id,k,t,note,vid,pages})}
   S.draft={};sheet.close();go('learn');toast(`담았어요. ${k==='yt'?'자막은':'글자는'} 집 PC가 켜지면 읽어요`)},
- check(v){const m=S.mats.find(x=>x.id===v),l=S.jobs[v].pages.map((_,i)=>$('#pg'+i).value.trim());if(!l.some(Boolean))return toast('글이 비어 있어요');
+ cut(v){Book.cutDone(v)},
+ check(v){const j=S.jobs[v];if(j?.ask){const m=S.mats.find(x=>x.id===v);m.fix=j.ask.map((_,i)=>$('#d'+i).value.trim());m.ask++;sheet.close();render();return toast('확인했어요. 노트는 집 PC가 만들어요')}
+  const m=S.mats.find(x=>x.id===v),l=S.jobs[v].pages.map((_,i)=>$('#pg'+i).value.trim());if(!l.some(Boolean))return toast('글이 비어 있어요');
   m.read=l;m.ask++;sheet.close();render();toast('집 PC에 맡겼어요')},
  redo(v){const m=S.mats.find(x=>x.id===v),t=$('#more').value.trim();if(!t)return toast('고칠 점을 적어 주세요');m.more=[...(m.more||[]),t].slice(-5);m.ask++;sheet.close();render();toast('집 PC에 맡겼어요')}
 };
 document.addEventListener('click',e=>{if(!S&&!e.target.closest('[data-a=login]'))return;if(e.target===sheet)return sheet.close();const b=e.target.closest('[data-a]');if(b&&!b.disabled)ACT[b.dataset.a](b.dataset.v)});
 document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.dataset?.a==='hw'){e.preventDefault();ACT.hw(e.target.dataset.v)}});
 document.addEventListener('submit',e=>{e.preventDefault();SUBMIT[e.target.dataset.f](e.target.dataset.k)});
-document.addEventListener('input',e=>{if(!S)return;const t=e.target;if(t.dataset.set)S.set[t.dataset.set]=t.value;else if(['find','quick','url','body','title','note','cm'].includes(t.id))S.draft[t.id]=t.value;if(t.id==='find')$('#mats').innerHTML=matList();save()});
-document.addEventListener('change',e=>{const to=e.target.dataset.to,l=[...e.target.files||[]];if(!to||!l.length)return;if(to==='photo')return addPhotos(l);pickScan(l);e.target.value=''});
+document.addEventListener('input',e=>{if(!S)return;const t=e.target;if(t.dataset.cut&&S.draft.cut){S.draft.cut.l[+t.dataset.cut].t=t.value;return save()}if(t.dataset.set)S.set[t.dataset.set]=t.value;else if(['find','quick','url','body','title','note','cm','src'].includes(t.id))S.draft[t.id]=t.value;if(t.id==='find')$('#mats').innerHTML=matList();save()});
+document.addEventListener('change',e=>{const to=e.target.dataset.to,l=[...e.target.files||[]];if(!to||!l.length)return;if(to==='photo')return addPhotos(l);if(to==='rest'){const v=e.target.dataset.id;sheet.close();Book.rest(v,l);return render()}pickScan(l);e.target.value=''});
 // 캡처한 화면 붙여넣기. 책 담기에서는 책 사진으로, 그 밖에는 메모로 받는다. 글이 함께 있으면(엑셀, 워드에서 복사) 글을 붙인다
-document.addEventListener('paste',e=>{const d=e.clipboardData,l=[...d?.files||[]].filter(f=>f.type.startsWith('image/'));if(!S||!l.length||d.getData('text/plain').trim()||$('#cam')?.open)return;
+// 글은 입력 칸 밖에서 붙이면 책·글 담기의 글 칸으로 받는다
+document.addEventListener('paste',e=>{const d=e.clipboardData,l=[...d?.files||[]].filter(f=>f.type.startsWith('image/'));tx=(d?.getData('text/plain')||'').trim();if(!S||!l.length&&!tx||$('#cam')?.open)return;
  const f=sheet.open&&$('#sheet form'),k=f?f.dataset.f==='add'&&f.dataset.k:sheet.open||view()==='note'||view()==='drill'?null:'new';
+ if(tx){if(e.target.closest?.('input,textarea')||k!=='new'&&k!=='pic')return;e.preventDefault();const vid=tx.length<200&&Intake.vid(tx);
+  if(vid){S.draft.url=tx;return ACT.add('yt')}S.draft.src=[S.draft.src,tx].filter(Boolean).join('\n');save();return ACT.add('pic')}
  if(k==='new'){e.preventDefault();ACT.add('txt');pickScan(l)}else if(k==='txt'){e.preventDefault();pickScan(l)}else if(k==='pic'){e.preventDefault();if(sending)return toast('사진을 올리는 중이에요');addPhotos(l)}});
 sheet.addEventListener('close',()=>document.body.append(toastEl));
 addEventListener('hashchange',()=>{sheet.open&&sheet.close();render()});
 render();
 Store.connect({merge,
- onData(rows){if(!rows){S=null;cur='';sheet.open&&sheet.close();return}const k=keep(),first=!S;S={...fromRows(rows),...k};if(first){cur='';setTimeout(takeShared)}const full=fill();render();sweep();showScans();
+ onData(rows){if(!rows){S=null;cur='';sheet.open&&sheet.close();return}const k=keep(),first=!S;S={...fromRows(rows),...k};if(first){cur='';setTimeout(takeShared)}const full=fill();Book.slim(m=>S.notes[m.id]&&!stage(m));render();sweep();showScans();
   if(full.length){const v=sheet.open&&$('[data-memo]')?.dataset.memo;if(full.includes(v)&&!$('#say').value)ACT.memo(v);toast(full.rough?'다듬지 못해 읽은 글을 그대로 메모에 채웠어요':'찍은 글을 메모에 채웠어요')}},
  onState(l){const was=link.s;link=l;showLink();if(!S)render();else if(l.s==='error'&&was!=='error')toast('저장하지 못했어요. 연결을 확인해 주세요')}
 }).then(s=>{store=s;save()});
