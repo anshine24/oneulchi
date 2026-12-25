@@ -36,7 +36,8 @@ const seed=id=>MATS.find(m=>m.id===id);
 const local=()=>{try{return JSON.parse(localStorage.getItem(KEY))||{}}catch{return{}}};
 const byNew=(a,b)=>(b.at||0)-(a.at||0);
 // 집 PC가 알려 준 제목과 출처를 채운다. job:과 note:는 PC가 쓰고 앱은 읽기만 한다
-const filled=(m,j)=>{if(!m.auto||!j?.t)return m;const o={...m,t:j.t,w:j.w||m.w};delete o.auto;return o};
+// auto가 'w'면 제목은 사람이 고쳤으니 두고 출처(w)만 채운다
+const filled=(m,j)=>{if(!m.auto||!j?.t)return m;const o={...m,t:m.auto==='w'?m.t:j.t,w:j.w||m.w};delete o.auto;return o};
 function fromRows(rows){
  const of=p=>Object.entries(rows).filter(([k,v])=>k.startsWith(p+':')&&v).map(([k,v])=>[k.slice(p.length+1),v]);
  const gone=rows['set:gone']?.ids||[],mr=Object.fromEntries(of('mat'));
@@ -47,7 +48,7 @@ function fromRows(rows){
   set:{...SET,...rows['set:main']},seen:{d:null,id:null,m:{},...rows['set:seen']},busyOn:rows['now:day']?.busyOn||null}}
 function toRows(S){
  const o={'set:main':S.set,'set:gone':{ids:S.gone},'set:seen':S.seen,'now:day':{busyOn:S.busyOn}};
- S.mats.forEach(m=>o['mat:'+m.id]=seed(m.id)?{id:m.id,st:m.st}:m);
+ S.mats.forEach(m=>o['mat:'+m.id]=seed(m.id)?{id:m.id,st:m.st,t:m.t===MATS.find(x=>x.id===m.id).t?undefined:m.t}:m);
  [...S.scans,...S.parts].forEach(m=>o['mat:'+m.id]=m);
  S.memos.forEach(m=>o['memo:'+m.id]=m);
  for(const k in S.rv)o['rv:'+k]=S.rv[k];
@@ -259,7 +260,8 @@ const ACT={
  mat(v){const m=S.mats.find(x=>x.id===v),s=stat(m),url=/^https:\/\/\S+$/.test(m.url||'')?m.url:m.vid?'https://youtu.be/'+encodeURIComponent(m.vid):'';
   open(`${head(esc(m.t))}<p class="s">${esc(m.w)}</p>${m.note?`<p class="ctx">${esc(m.note)}</p>`:''}${url?`<a class="lk" href="${esc(url)}" target="_blank" rel="noopener">영상 열기</a>`:''}
   ${s==='wait'||stage(m)?waitBox(m):s==='off'?'<p style="margin-top:14px">복습에 나오지 않는 자료예요.</p>':s==='ready'?`<p style="margin-top:14px">다음 복습 ${when(S.rv[v].due)}</p>`:''}
-  <div class="acts">${s==='new'||s==='ready'?`<button class="btn" data-a="note" data-v="${v}">노트 보기</button>`:''}${s==='new'&&m.ask&&!stage(m)?`<button class="btn q" data-a="redo" data-v="${esc(v)}">고쳐서 다시 만들기</button>`:''}<button class="btn q" data-a="delmat" data-v="${v}" style="color:var(--red)">자료 삭제</button>${(s==='new'||s==='ready')&&m.k==='pic'&&m.pages&&!stage(m)?`<button class="btn q" data-a="nopages" data-v="${esc(v)}">책 사진만 지우기</button>`:''}</div>`)},
+  <div class="acts">${s==='new'||s==='ready'?`<button class="btn" data-a="note" data-v="${v}">노트 보기</button>`:''}${s==='new'&&m.ask&&!stage(m)?`<button class="btn q" data-a="redo" data-v="${esc(v)}">고쳐서 다시 만들기</button>`:''}<button class="btn q" data-a="rename" data-v="${esc(v)}">제목 고치기</button><button class="btn q" data-a="delmat" data-v="${v}" style="color:var(--red)">자료 삭제</button>${(s==='new'||s==='ready')&&m.k==='pic'&&m.pages&&!stage(m)?`<button class="btn q" data-a="nopages" data-v="${esc(v)}">책 사진만 지우기</button>`:''}</div>`)},
+ rename(v){const m=S.mats.find(x=>x.id===v);open(`${head('제목 고치기')}<form data-f="rename" data-k="${esc(v)}"><label class="f" for="nt">제목<input id="nt" maxlength="200" value="${esc(m.t)}"></label><div class="acts"><button class="btn">저장</button></div></form>`);$('#nt').focus()},
  nopages(v){sheet.close();withUndo('책 사진을 지웠어요. 노트는 그대로예요',()=>{const m=S.mats.find(m=>m.id===v);binPics(m.pages);delete m.pages})},
  cut(v){Book.cutSheet(v)},cutm(v){const[i,o]=v.split(',');Book.cutEdit.mode(+i,o);save();Book.cutSheet(S.draft.cut.id,1)},cuta(v){const[i,d]=v.split(',');Book.cutEdit.move(+i,+d);save();Book.cutSheet(S.draft.cut.id,1)},cutj(i){Book.cutEdit.join(+i);save();Book.cutSheet(S.draft.cut.id,1)},cuts(i){Book.cutEdit.split(+i);save();Book.cutSheet(S.draft.cut.id,1)},
  uprest(v){sheet.close();Book.rest(v);render()},upend(v){sheet.close();Book.enough(v);render()},
@@ -364,6 +366,7 @@ const SUBMIT={
     sending=false;photos.forEach(p=>URL.revokeObjectURL(p.u));photos=[]}
    newMat({id,k,t,note,vid,pages})}
   S.draft={};sheet.close();go('learn');toast(`담았어요. ${k==='yt'?'자막은':'글자는'} 집 PC가 켜지면 읽어요`)},
+ rename(v){const t=$('#nt').value.trim(),m=S.mats.find(x=>x.id===v);if(!t)return toast('제목을 적어 주세요');if(!m)return toast('이미 지워진 자료예요');if(t!==m.t){m.t=t;if(m.auto)m.auto='w'}render();ACT.mat(v);toast('제목을 고쳤어요')},
  cut(v){Book.cutDone(v)},
  check(v){const j=S.jobs[v];if(j?.ask){const m=S.mats.find(x=>x.id===v);m.fix=j.ask.map((_,i)=>$('#d'+i).value.trim());m.ask++;sheet.close();render();return toast('확인했어요. 노트는 집 PC가 만들어요')}
   const m=S.mats.find(x=>x.id===v),l=S.jobs[v].pages.map((_,i)=>$('#pg'+i).value.trim());if(!l.some(Boolean))return toast('글이 비어 있어요');
