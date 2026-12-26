@@ -99,6 +99,8 @@ const drilled=()=>(S.logs[day()]?.a||[]).filter(l=>l.r==='quiz').length;
 const left=()=>isBusy()?due().slice(0,Math.max(0,1-solved())):due();
 const woItems=()=>{const l=W().items,s=l.filter(x=>x.short);return isBusy()?(s.length?s:l.slice(0,2)):l};
 const woMin=k=>isBusy()?10:+(S.plan.min?.[k]??S.plan.min)||0;
+// 설명은 기록에 남은 사본이 아니라 지금 계획의 것을 보여 준다. 계획의 글을 고치면 이미 연 날에도 바로 바뀐다
+const says=x=>S.plan?.days[W().k]?.find(p=>p.n===x.n)||x;
 const woSets=x=>isBusy()?x.sets.slice(0,2):x.sets;
 const woName=()=>isBusy()?'짧은 전신 운동':W().k?'맨몸운동 '+esc(W().k):'전신 근력 A';
 // gap이 있으면 운동한 다음 날 쉬고, 없으면 정해 둔 요일에 쉰다
@@ -165,7 +167,7 @@ workout(){
  return `<div class="w"><div class="top"><div><h1>${woName()}</h1><p class="s">${S.plan?`${planWeek(S,day())}주차${woMin(w.k)?` · 약 ${woMin(w.k)}분`:''}`:`주 ${S.set.week}회 계획`}</p></div><button class="lk" data-a="plan">${S.plan?'계획 보기':'계획 설정'}</button></div>
  ${S.plan&&!w.feel?planTop(w):''}
  ${w.feel?`<div class="card"><h2>오늘 운동을 기록했어요</h2><p>${S.plan?`${{easy:'쉬움',ok:'적당함',hard:'힘듦'}[w.feel]}으로 기록했습니다. ${esc(S.plan.rule)}`:{easy:'쉬움으로 기록했습니다. 다음에도 쉬우면 횟수나 무게를 조금 올립니다.',ok:'적당함으로 기록했습니다. 다음에도 같은 강도로 갑니다.',hard:'힘듦으로 기록했습니다. 다음에도 힘들면 한 세트를 줄입니다.'}[w.feel]}</p><button class="lk" data-a="refeel">기록 고치기</button></div>`:`<p class="s">세트를 마칠 때마다 칸을 누르세요.</p>`}
- ${woItems().map(x=>[x,w.items.indexOf(x)]).map(([x,i])=>`<section class="sec"><div class="row sp"><div><h2>${esc(x.n)}</h2><p class="s">${esc(x.p)}${x.goal&&!x.sw?` · ${esc(x.goal)}`:''}</p>${x.how&&!x.sw?`<p class="how">${esc(x.how)}</p>`:''}</div>${x.w?`<div class="st"><button data-a="kg" data-v="${i},-1" aria-label="${esc(x.n)} 무게 줄이기">−</button><b>${esc(x.w)}kg</b><button data-a="kg" data-v="${i},1" aria-label="${esc(x.n)} 무게 늘리기">+</button></div>`:''}</div>${x.sw?'':picBox(x.n)}
+ ${woItems().map(x=>[x,w.items.indexOf(x)]).map(([x,i])=>`<section class="sec"><div class="row sp"><div><h2>${esc(x.n)}</h2><p class="s">${esc(x.p)}${says(x).goal&&!x.sw?` · ${esc(says(x).goal)}`:''}</p>${says(x).how&&!x.sw?`<p class="how">${esc(says(x).how)}</p>`:''}</div>${x.w?`<div class="st"><button data-a="kg" data-v="${i},-1" aria-label="${esc(x.n)} 무게 줄이기">−</button><b>${esc(x.w)}kg</b><button data-a="kg" data-v="${i},1" aria-label="${esc(x.n)} 무게 늘리기">+</button></div>`:''}</div>${x.sw?'':picBox(x.n)}
  <div class="sets">${woSets(x).map((s,j)=>`<button class="set" aria-pressed="${s.ok}" data-a="set" data-v="${i},${j}">${esc(s.r)}${esc(x.u)}<small>${s.ok?'완료':j+1+'세트'+(s.opt?' · 선택':'')}</small></button>`).join('')}</div>
  <div class="row sp" style="margin-top:8px"><div class="row s">${x.u!=='회'?'남은 세트 시간':'남은 세트 횟수'} <div class="st"><button data-a="rep" data-v="${i},-1" aria-label="${esc(x.n)} 횟수 줄이기">−</button><button style="margin-left:6px" data-a="rep" data-v="${i},1" aria-label="${esc(x.n)} 횟수 늘리기">+</button></div></div><button class="lk" data-a="pain" data-v="${i}">아파요</button></div>${noteBox(x,i)}</section>`).join('')}
  ${w.feel?'':`<section class="sec"><h2>오늘 운동은 어땠나요?</h2><p class="s">${b}세트 중 ${a}세트 완료</p><div class="feel">${[['easy','쉬움'],['ok','적당'],['hard','힘듦']].map(f=>`<button class="btn q" data-a="feel" data-v="${f[0]}" ${a?'':'disabled'}>${f[1]}</button>`).join('')}</div></section>`}
