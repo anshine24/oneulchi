@@ -101,6 +101,7 @@ summary{min-height:44px;display:flex;align-items:center;font-weight:700;font-siz
 .sc{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:20px 0;gap:10px}
 .sc b{display:block;font-size:44px;line-height:1.1;font-variant-numeric:tabular-nums}
 /* 운동 */
+.wn textarea{min-height:50px;field-sizing:content}.wl{margin-top:6px;white-space:pre-line}
 .how{margin-top:8px}
 .vid{display:flex;align-items:center;gap:10px;min-height:48px;margin-top:8px;padding:8px 14px;border-radius:12px;background:var(--soft);text-decoration:none;color:inherit;font-size:14px;line-height:1.4}
 .vid span{flex:1}.vid svg{flex:none}.vid b{flex:none;font-variant-numeric:tabular-nums}
