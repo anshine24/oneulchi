@@ -2,8 +2,8 @@
 const Intake=(()=>{
 const vid=s=>/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:[^\s#]*&)?v=|shorts\/|live\/|embed\/))([\w-]{11})(?![\w-])/.exec(String(s||''))?.[1]||null;
 // 글자 인식은 긴 변 1600이면 충분하다. 나중에 눈으로 대조할 것까지 생각해 2000으로 줄인다
-async function shrink(file){
- const b=await createImageBitmap(file),r=Math.min(1,2000/Math.max(b.width,b.height)),c=document.createElement('canvas');
+async function shrink(file,max=2000){
+ const b=await createImageBitmap(file),r=Math.min(1,max/Math.max(b.width,b.height)),c=document.createElement('canvas');
  c.width=Math.round(b.width*r);c.height=Math.round(b.height*r);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(b,0,0,c.width,c.height);b.close();
  return new Promise((ok,no)=>c.toBlob(x=>x?ok(x):no(new Error('사진을 읽지 못했어요')),'image/jpeg',.85))}
 // sw.js가 받아 둔 공유 내용을 한 번만 꺼낸다
