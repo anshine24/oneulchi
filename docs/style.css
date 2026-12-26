@@ -101,9 +101,12 @@ summary{min-height:44px;display:flex;align-items:center;font-weight:700;font-siz
 .sc{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:20px 0;gap:10px}
 .sc b{display:block;font-size:44px;line-height:1.1;font-variant-numeric:tabular-nums}
 /* 운동 */
+#player{flex:none;border-bottom:1px solid var(--line)}#player .fr{max-width:600px;margin:auto;aspect-ratio:16/9;max-height:42dvh;background:#000}#player iframe{display:block;width:100%;height:100%;border:0}
+#player .row{max-width:600px;margin:auto;padding:2px 20px}
+@media (max-height:560px){body:has(textarea:focus) #player{display:none}}
 .wn textarea{min-height:50px;field-sizing:content}.wl{margin-top:6px;white-space:pre-line}
 .how{margin-top:8px}
-.vid{display:flex;align-items:center;gap:10px;min-height:48px;margin-top:8px;padding:8px 14px;border-radius:12px;background:var(--soft);text-decoration:none;color:inherit;font-size:14px;line-height:1.4}
+.vid{width:100%;display:flex;align-items:center;gap:10px;min-height:48px;margin-top:8px;padding:8px 14px;border-radius:12px;background:var(--soft);text-decoration:none;color:inherit;font-size:14px;line-height:1.4}
 .vid span{flex:1}.vid svg{flex:none}.vid b{flex:none;font-variant-numeric:tabular-nums}
 .sets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
 .set{border:1.5px solid transparent;border-radius:14px;background:var(--soft);min-height:68px;text-align:center;font-size:21px;font-weight:750;line-height:1.2;padding:8px 2px}
