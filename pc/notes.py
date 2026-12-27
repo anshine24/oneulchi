@@ -26,7 +26,7 @@ WHY = {"steps": "s", "table": "c", "pairs": "x", "talk": "x"}  # 항목마다 �
 NEED = {"talk": "nkp", "steps": "np", "pairs": "np", "table": "nab", "text": "p", "fold": "p"}
 # 빈칸을 둘 수 있는 곳
 BLANK = {"talk": "p", "steps": "ps", "pairs": "p", "table": "nabc", "text": "p", "fold": ""}
-MOST, FIT = 9, {"talk": 1}  # 카드 수, 카드 한 장의 항목 수(그 밖은 6). docs/note.js와 같은 값
+MOST, FIT = 9, {"talk": 4}  # 카드 수, 카드 한 장의 항목 수(그 밖은 6). docs/note.js와 같은 값
 RE = re.compile(r"\{(.+?)\}|\[(.+?)\]")
 IDS = "abcdefghjklmnop"  # i는 앱이 맨 위 한 줄에 쓴다
 
@@ -66,6 +66,20 @@ class Finder:
         q = norm(re.sub(r"\[\d+:\d\d\]", " ", str(q)))
         i = self.text.find(q) if len(q) >= 6 else -1
         return None if i < 0 else max((a for a in self.at if a[0] <= i))[1]
+
+
+def skipped(talks, src):
+    """답안으로 쓴 문단에서 답안에 들어가지 않은 외국어 문장. 문단이 살아 있는 붙여 넣은 글에서만 본다."""
+    if src["unit"]:
+        return []
+    words = lambda s: set(re.findall(r"[a-z']{2,}", s.lower().replace("’", "'")))
+    have, out = [words(x) for t in talks for x in re.split(r"(?<=[.?!])\s+", t)], []
+    for _, line in src["lines"]:
+        l = [s for s in re.split(r"(?<=[.?!])\s+", re.sub(r"[*_>△]", "", line).strip()) if len(words(s)) >= 4 and not re.search("[가-힣]", s)]
+        miss = [s for s in l if not any(len(words(s) & h) >= 0.7 * len(words(s)) for h in have)]
+        if len(miss) < len(l):
+            out += miss
+    return out
 
 
 def build(raw, src):
@@ -130,7 +144,10 @@ def build(raw, src):
         bad.append("카드가 한 장도 없습니다. 꼭 기억할 조각은 more 없이 쓰세요.")
     if len(decks) > MOST:
         bad.append(f"카드가 {len(decks)}장입니다. 이어지는 내용을 한 카드로 합쳐 {MOST}장 안으로 줄이세요. 줄기를 빼서 줄이지 않습니다.")
-    held = {n for b in decks for n in b.get("flow") or []}
+    for s in skipped([RE.sub(lambda m: m[1] or m[2], str(x.get("p") or "")) for b in decks if b["type"] == "talk" for x in b.get("items") or []], src):
+        bad.append(f"답안에서 자료의 이 문장이 빠졌습니다. 줄이지 말고 그대로 넣으세요: {s}")
+    # 카드가 넉넉히 찼으면 덜 중요한 이야기는 통째로 더 보기에 있어도 된다
+    held = {n for b in (raw["blocks"] if len(decks) >= 7 else decks) for n in b.get("flow") or []}
     for n, f in enumerate(raw.get("flow") or []):
         if n + 1 not in held:
             bad.append(f"줄기 {n + 1}번 '{f}'이 카드에 없습니다. 맞는 카드에 넣고 그 카드의 flow에 번호를 적으세요.")

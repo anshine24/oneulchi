@@ -44,6 +44,11 @@ _, bad = notes.build(r, SRC); assert len(bad) == 1 and "줄기 3번 '먹기'" in
 r["blocks"].append({**r["blocks"][0], "t": "더", "more": True, "flow": [3]})
 _, bad = notes.build(r, SRC); assert any("줄기 3번" in b for b in bad), bad
 r["blocks"][0]["flow"] = [1, 2, 3]; r["blocks"].pop(); _, bad = notes.build(r, SRC); assert not bad, bad
+# 답안으로 쓴 문단의 문장은 빠짐없이 있어야 한다
+r = en(a="{I'd rather spend my budget} on more meaningful purposes.")
+long = {**EN, "lines": [EN["lines"][0], [0, "**Shopping is not my favourite hobby.** I'd rather spend my budget on more meaningful purposes."], [0, "This paragraph is about something else entirely."]]}
+_, bad = notes.build(r, long); assert len(bad) == 1 and "Shopping is not my favourite hobby." in bad[0], bad
+r = en(a="Shopping is not my favourite hobby. {I'd rather spend my budget} on more meaningful purposes."); _, bad = notes.build(r, long); assert not bad, bad
 import json, sys
 if len(sys.argv) > 1: json.dump(n, open(sys.argv[1], "w"))
 print("ok")
