@@ -7,7 +7,7 @@ from pathlib import Path
 
 import book
 import notes
-import quiz
+import task
 import tidy
 
 HERE = Path(__file__).resolve().parent
@@ -276,6 +276,11 @@ def write_note(m, src):
     text = notes.listing(src)
     if len(text) > 400_000:
         raise Stop("자료가 너무 길어요. 나눠서 담아 주세요.")
+    draft = DATA / m["id"] / "draft.json"  # 문제를 만들다 막히면 다음 시도에서 노트는 다시 쓰지 않는다
+    if m.get("ask") and draft.exists() and (kept := json.loads(draft.read_text("utf-8")))["ask"] == m["ask"]:
+        note = kept["note"]
+        note["task"] = write_tasks(m, note, text)
+        return note
     prompt = f"<자료 제목=\"{named(m) or src.get('t', '')}\">\n{text}\n</자료>\n"
     if m.get("note"):
         prompt += f"\n꼭 넣을 것(담은 사람이 적음{', 책 전체에 대해 적은 것이라 이 자료에 없는 것은 넘기세요' if m.get('book') else ''}):\n{m['note']}\n"
@@ -298,28 +303,29 @@ def write_note(m, src):
     if not note:
         raise Stop("자료의 글에 근거한 노트를 만들지 못했어요. 다시 시도해 보세요.")
     old.write_text(json.dumps(raw, ensure_ascii=False), "utf-8")
-    note["q"] = write_quiz(note, text, src)
     note["title"] = notes.title(raw.get("title"))
+    draft.write_text(json.dumps({"ask": m.get("ask"), "note": note}, ensure_ascii=False), "utf-8")
+    note["task"] = write_tasks(m, note, text)
     return note
 
 
-def write_quiz(note, text, src):
-    """카드마다 더 낼 문제. 만들지 못해도 노트는 쓴다. 그때는 앱이 빈칸 문제만 낸다."""
-    try:
-        prompt = quiz.ask(note, text)
-        raw = ask_claude(prompt, "quiz.md", quiz.SCHEMA)
-        count = lambda q: sum(map(len, q.values()))
-        q, bad = quiz.build(raw, note, src)
-        log.info("quiz: %d, problems %d", count(q), len(bad))
-        if bad:
-            raw = ask_claude(prompt + f"\n\n직전에 만든 문제:\n{json.dumps(raw, ensure_ascii=False)}\n\n검사에서 걸린 곳입니다. 이곳만 고쳐 전체를 다시 쓰세요.\n" + "\n".join("- " + b for b in bad), "quiz.md", quiz.SCHEMA)
-            q2, bad = quiz.build(raw, note, src)
-            q = q2 if (len(q2), count(q2)) >= (len(q), count(q)) else q
-            log.info("quiz again: %d, problems %d", count(q), len(bad))
-        return q
-    except Exception as e:
-        log.info("quiz %s %s", type(e).__name__, str(e)[:300])
-        return {}
+def write_tasks(m, note, text):
+    """카드마다 응용문제 하나. 앱은 문제 없이는 복습을 낼 수 없으므로, 부르지 못하면 자료를 통째로 다시 시도한다."""
+    prompt = task.ask(note, text)
+    if m.get("more"):
+        prompt += "\n\n담은 사람이 고쳐 달라고 한 것. 문제에 관한 것이면 따르세요(뒤의 것이 최근):\n" + "\n".join("- " + x for x in m["more"])
+    raw = ask_claude(prompt, "task.md", task.SCHEMA)
+    out, bad = task.build(raw, note)
+    log.info("task: %d of %d, problems %d", len(out), len(notes.cards(note)), len(bad))
+    if bad:
+        log.info("task problems: %s", " / ".join(b[:120] for b in bad))
+        raw = ask_claude(prompt + f"\n\n직전에 만든 문제:\n{json.dumps(raw, ensure_ascii=False)}\n\n검사에서 걸린 곳입니다. 이곳만 고쳐 전체를 다시 쓰세요.\n" + "\n".join("- " + b for b in bad), "task.md", task.SCHEMA)
+        out2, bad = task.build(raw, note)
+        out = {**out, **out2}
+        log.info("task again: %d, problems %d", len(out), len(bad))
+    if not out:
+        raise Later("task none")
+    return out
 
 
 # ── 한 건 처리 ──

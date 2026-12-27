@@ -1,0 +1,20 @@
+import task
+NOTE = {"b": [{"type": "steps", "id": "a", "t": "점검", "lead": "사기 전에 본다", "l": [{"n": "꼬리", "p": "긴 꼬리면\n피한다", "s": "힘이 약하다", "sec": 3}, {"n": "거래량", "p": "본다", "s": ""}]},
+              {"type": "table", "id": "b", "t": "표", "head": ["이름", "때", "할 일"], "g": [{"t": "묶음", "l": [{"n": "가", "a": "나", "b": "다"}]}]},
+              {"type": "pairs", "id": "c", "t": "표현", "l": [["이점을 주다", "{offer tangible benefits}"], ["이유로", "{for three reasons}"]]},
+              {"type": "pairs", "id": "d", "t": "더", "more": True, "l": [["참여하다", "[take part in]"]]}, {"type": "fold", "t": "참고", "l": ["x"]}], "d": {"c0": "두루 쓴다"}}
+assert task.rows(NOTE, NOTE["b"][0]) == {"a0": "꼬리 / 긴 꼬리면 피한다 / 힘이 약하다", "a1": "거래량 / 본다"}
+assert task.rows(NOTE, NOTE["b"][1]) == {"b0_0": "묶음 / 이름: 가 / 때: 나 / 할 일: 다"}
+text = task.ask(NOTE, "글"); assert "c0 | 이점을 주다 / offer tangible benefits / 두루 쓴다" in text and "take part" not in text and "{" not in text, text
+A = {"id": "a", "light": False, "rows": ["a0"], "q": "꼬리가 긴 캔들이 나왔습니다.\n어떻게 할까요?", "a": "{피한다}. 힘이 {약하다}"}
+B = {"id": "b", "light": True, "rows": [], "q": "", "a": ""}
+C = {"id": "c", "light": False, "rows": ["c0", "c1"], "q": "새 제도를 추천합니다.\n영어로 말해 보세요.", "a": "It {offers tangible benefits} {for three reasons} ..."}
+out, bad = task.build({"cards": [A, B, C]}, NOTE)
+assert not bad and out == {"k.a": {"q": A["q"], "a": A["a"]}, "k.c": {"q": C["q"], "a": C["a"]}}, (out, bad)
+for x, say in [({"rows": ["c0"]}, "줄 번호만"), ({"rows": []}, "줄 번호만"), ({"a": "피한다"}, "감싸세요"), ({"a": "{피한다"}, "짝을"), ({"q": "피한다면 왜인가요?", "a": "{피한다면} 된다"}, "문제에 보입니다"), ({"a": "가\n나\n다\n라\n{마}"}, "네 줄"),
+               ({"q": "① 가\n② 나", "a": "① {피한다}"}, "①②③"), ({"q": "이 카드에서\n무엇인가요?"}, "상황만"), ({"q": "가" * 80}, "줄바꿈으로"), ({"a": "{피한다}" + "가" * 340}, "너무 깁니다"), ({"a": ""}, "모두 적으세요")]:
+    out, bad = task.build({"cards": [{**A, **x}, B, C]}, NOTE); assert list(out) == ["k.c"] and say in bad[0], (x, bad)
+_, bad = task.build({"cards": [A, B, {**C, "a": "It {provides huge advantages}."}]}, NOTE); assert "노트에 없습니다" in bad[0], bad
+_, bad = task.build({"cards": [A, B]}, NOTE); assert "빠졌습니다" in bad[0], bad
+_, bad = task.build({"cards": [{**B, "id": "a"}, B, C]}, NOTE); assert "너무 많습니다" in bad[0], bad
+print("ok")
