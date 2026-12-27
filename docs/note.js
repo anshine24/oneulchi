@@ -1,13 +1,15 @@
 // 요약노트에서 고른 카드 몇 장을 그리고, 카드마다 사지선다 문제를 낸다. 노트 내용은 개인 자료라 여기 두지 않고 저장소의 note: 줄에서 읽는다.
-// 노트 = {sub, from, b:[조각], cards?:[{id,t,lead,r:[줄 번호]}], d:{줄 번호:설명}}. lead는 카드 첫머리의 배경 설명, d는 줄마다 붙는 까닭·예시다. b는 내용 전부("더 보기"에서 본다)이고, 복습에는 카드에 고른 줄만 나온다. cards가 없으면 more가 붙지 않은 조각마다 한 장이다
+// 노트 = {sub, from, b:[조각], cards?:[{id,t,lead,r:[줄 번호]}], d:{줄 번호:설명}}. lead는 카드 첫머리의 배경 설명, d는 줄마다 붙는 까닭·예시다. b는 내용 전부이고, 복습에는 카드에 고른 줄만 나온다. 나머지는 카드를 다 본 뒤에 목록으로 펼쳐 본다(rest). cards가 없으면 more가 붙지 않은 조각마다 한 장이다
 // 조각 종류: steps 순서나 단계, pairs 두 칸 표, table 세 칸 비교표, text 글, talk 말해 보는 답안[질문, 핵심어, 답], pick 고르기, fold 참고 글, exam 캔들 상황 연습
 // 글 속의 {말}은 문제로 더 자주 나오는 중요한 말(카드마다 3개까지), [말]은 그 밖에 문제로 나오는 말이다. {말}이 외국어 표현이면 카드에서 민트색으로 보이고, 한글이 들어 있으면 색을 넣지 않는다
 // 말의 번호: 괄호 친 말은 `칸-순서`, 직접 형광 표시한 말은 `칸@시작-끝`. 조각의 id와 순서가 칸 이름이 되므로 바꾸면 복습 기록이 어긋난다
+// q = {말 번호:[{k 유형(use 언제·어떻게, why 까닭, mean 뜻), q 질문, a 정답, w:[틀린 선지 세 개]}]} 문제은행. 빈칸 문제(fill)는 저장하지 않아도 늘 있다. 정답이 외국어 표현이면 w가 없어도 된다
 // o = {말 번호:[틀린 선지 세 개, 가장 헷갈리는 것부터]}. 없으면 같은 노트의 다른 말로 채운다. 외국어 표현은 틀린 문법을 보고 외우지 않도록 늘 이렇게 한다
 const Note=(()=>{
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),RE=/\{(.+?)\}|\[(.+?)\]/g;
 const mm=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
 // s와 due는 노트의 간격, card는 카드마다의 간격{카드:{s,due}}, hl은 형광 표시{칸:[[시작,끝,말]]}, no는 오답 복습에 나올 말
+// asked는 말마다 문제를 낸 때{말 번호:{유형:시각}}. 오래 안 나온 것부터 내는 데 쓴다
 const blank=()=>({s:0,due:null,fix:[],no:{},hl:{},card:{}});
 // 노트마다 한 번만 계산해 두는 값
 const kept=new WeakMap(),once=(note,k,f)=>{let o=kept.get(note);if(!o)kept.set(note,o={});return o[k]||=f()};
@@ -21,9 +23,12 @@ const MOST=9,FIT=6;
 const base=note=>once(note,'base',()=>{const all=rowsOf(note);
  if(note.cards)return note.cards.map(c=>({id:c.id,t:c.t,lead:c.lead&&c.id+'.lead',rows:c.r.map(id=>all.find(r=>r.id===id)).filter(Boolean)})).filter(c=>c.rows.length);
  return note.b.filter(b=>b.type!=='fold'&&!b.more&&flat(b).length).slice(0,MOST).map(b=>{const l=all.filter(r=>r.b===b),core=r=>r.c.some(id=>cells(note)[id]?.w.some(w=>w.core)),got=[...l.filter(core),...l.filter(r=>!core(r))].slice(0,FIT);return{id:'k.'+b.id,t:b.t,lead:b.lead&&'k.'+b.id+'.lead',rows:l.filter(r=>got.includes(r))}})});
-// "더 보기"에서 형광 표시한 줄은 세 줄씩 묶어 카드로 더한다
+// 카드에서 다루지 않은 줄. 카드를 다 본 뒤에 조각의 제목만 목록으로 보여 주고 펼쳐 볼 수 있게 한다
+const spare=note=>once(note,'spare',()=>{const used=new Set(base(note).flatMap(c=>c.rows));return rowsOf(note).filter(r=>r.b.type!=='sub'&&!used.has(r))});
+const rest=note=>once(note,'rest',()=>note.b.filter(b=>b.type==='pick'||b.type==='exam'||spare(note).some(r=>r.b===b)));
+// 그 목록에서 형광 표시한 줄은 세 줄씩 묶어 카드로 더한다
 function cards(note,rv){const l=base(note),on=inks(note,rv),x=rowsOf(note).filter(r=>r.c.some(id=>on[id])&&!l.some(c=>c.rows.includes(r))),o=[];
- for(let i=0;i<x.length;i+=3)o.push({id:'more.'+i/3,t:'더 보기에서 고른 것',rows:x.slice(i,i+3),extra:true});return[...l,...o]}
+ for(let i=0;i<x.length;i+=3)o.push({id:'more.'+i/3,t:'카드에 없던 내용에서 고른 것',rows:x.slice(i,i+3),extra:true});return[...l,...o]}
 
 // ── 칸 ── 글이 들어 있는 자리마다 {h 어디의 글인지, x 괄호를 뗀 글, w 괄호 친 말의 자리, c 함께 보여 줄 글, sec}
 function parse(t,plain){t=String(t??'');if(plain)return{x:t,w:[]};let x='',i=0;const w=[];
@@ -81,9 +86,15 @@ function keys(note,rv,card){
  const mint=[...core].sort((p,q)=>p.n-q.n).slice(0,3);
  return{own,mint:mint.map(x=>x.k),rest:[...core.filter(x=>!mint.includes(x)),...rest].map(x=>x.k)}}
 const mix=l=>{l=[...l];for(let i=l.length;i>1;){const j=rnd(i--);[l[i],l[j]]=[l[j],l[i]]}return l};
-// 카드 한 장의 문제. 직접 표시한 말이 먼저고, 남는 자리는 무작위다(민트색 말이 두 배로 잘 나온다). 되도록 서로 다른 칸에서 고른다
+// 말마다 낼 수 있는 문제의 유형. 문제은행에 빠진 것이나 모양이 틀린 것은 건너뛴다
+const bank=(note,k,t)=>{const l=note.q?.[k];return Array.isArray(l)?l.find(x=>x?.k===t):null};
+const kinds=(note,k,rv)=>['fill','use','why','mean'].filter(t=>t==='fill'?ask(note,k,rv):put(note,k,rv,t));
+const last=(rv,k)=>Math.max(0,...Object.values(rv.asked?.[k]||{}));
+const kind=(note,k,rv)=>mix(kinds(note,k,rv)).sort((p,q)=>(rv.asked?.[k]?.[p]||0)-(rv.asked?.[k]?.[q]||0))[0]||'fill';
+const asked=(rv,k,t)=>{((rv.asked||={})[k]||={})[t||'fill']=Date.now()};
+// 카드 한 장의 문제. 직접 표시한 말이 먼저고, 남는 자리는 오래 안 나온 말부터 채운다. 똑같이 오래됐으면 무작위이고, 중요한 말이 두 배로 잘 나온다. 되도록 서로 다른 칸에서 고른다
 function quiz(note,rv,card,max=3){
- const k=keys(note,rv,card),ok=x=>ask(note,x,rv),pool=mix([...k.mint,...k.mint,...k.rest]),got=mix(k.own.filter(ok)).slice(0,max),at=x=>place(note,x);
+ const k=keys(note,rv,card),ok=x=>ask(note,x,rv),old=l=>l.sort((p,q)=>last(rv,p)-last(rv,q)),pool=old(mix([...k.mint,...k.mint,...k.rest])),got=old(mix(k.own.filter(ok))).slice(0,max),at=x=>place(note,x);
  for(const fresh of[true,false])for(const x of pool){if(got.length>=max)break;if(!got.includes(x)&&!(fresh&&got.some(g=>at(g).id===at(x).id))&&ok(x))got.push(x)}
  const o=[...k.own,...k.mint,...k.rest].filter(x=>got.includes(x)),pos=spots(card);return o.sort((p,q)=>pos.indexOf(at(p).id)-pos.indexOf(at(q).id)||at(p).a-at(q).a)}
 // 틀린 선지가 없는 말은 같은 노트에서 채운다. 한글은 한글끼리, 외국어는 외국어끼리 고른다
@@ -100,17 +111,25 @@ function others(note,k,p,rv){
 // 빈칸 바로 뒤의 조사로 답이 드러나지 않게 두 꼴을 함께 적는다
 const TWO={은:'은(는)',는:'은(는)',이:'이(가)',가:'이(가)',을:'을(를)',를:'을(를)',과:'과(와)',와:'과(와)',으로:'(으)로',로:'(으)로',이라고:'(이)라고',라고:'(이)라고'},GAP='<span class="gap" role="img" aria-label="빈칸"></span>';
 // 한 문제 = {h 자리, t 빈칸을 낸 글, c 함께 볼 글, full 채운 글, o 선지(첫째가 정답), sec}. 노트가 바뀌거나 형광 표시를 지워 말이 없어졌으면 null
-function ask(note,k,rv){
+// kd는 유형. 그 유형의 문제가 노트에서 없어졌으면 빈칸 문제로 낸다
+function ask(note,k,rv,kd){
+ const b=kd&&kd!=='fill'&&put(note,k,rv,kd);if(b)return b;
  const p=place(note,k),c=p&&cells(note)[p.id];if(!c||(k.includes('@')&&!inks(note,rv)[p.id]?.some(r=>r[0]===p.a&&r[1]===p.b)))return null;
  const w=c.x.slice(p.a,p.b),o=note.o?.[k]||others(note,k,p,rv);if(!o.length)return null;
  // 같은 말이 다른 자리에 보이면 거기도 가린다
  const re=w.length>1&&new RegExp(/^[A-Za-z]/.test(w)?`(?<![A-Za-z])${rx(w)}(?![A-Za-z])`:rx(w),'g'),hide=s=>(re?String(s??'').split(re):[s??'']).map(esc).join(GAP);
  const t=(hide((c.pre||'')+c.x.slice(0,p.a))+GAP+hide(c.x.slice(p.b)+(c.post||''))).replace(/(<\/span>)(이라고|라고|으로|로|[은는이가을를과와])(?=[\s.,]|$)/g,(_,a,b)=>a+TWO[b]);
  return{h:hide(c.h),t,c:c.c?hide(c.c):'',full:`${esc((c.pre||'')+c.x.slice(0,p.a))}<span class="k">${esc(w)}</span>${esc(c.x.slice(p.b)+(c.post||''))}`,o:[w,...o].map(esc),d:p.id.endsWith('x')?'':esc(note.d?.[rowsOf(note).find(r=>r.c.includes(p.id))?.id]),sec:c.sec}}
+// 문제은행의 문제. 빈칸이 없으므로 t와 full이 같고, 정답은 say에 따로 둔다
+function put(note,k,rv,t){
+ const x=bank(note,k,t),f=x&&ask(note,k,rv);if(!f||!x.q||!x.a)return null;
+ const w=(Array.isArray(x.w)&&x.w.length?x.w:/[가-힣]/.test(x.a)?[]:others(note,k,place(note,k),rv)).map(String),o=[String(x.a),...w];
+ if(o.length!==4||new Set(o).size!==4)return null;
+ return{...f,h:'',c:'',t:esc(x.q),full:esc(x.q),say:esc(x.a),o:o.map(esc)}}
 // 가리고 볼 때 가릴 말: 직접 표시한 말과 민트색 말. 둘 다 없으면 괄호 친 말 전부
 function hides(note,rv,card){const k=keys(note,rv,card),l=[...k.own,...k.mint];return l.length?l:k.rest}
 
-// ── 그리기 ── card가 있으면 카드 한 장, 없으면 "더 보기"(노트 전체를 조각마다 접어서)
+// ── 그리기 ── card가 있으면 카드 한 장, 없으면 카드에서 다루지 않은 내용(조각마다 접어서)
 // o.hide={open,miss}면 가리고 보기, o.done={말 번호:맞았는지}면 문제를 푼 뒤의 카드, 둘 다 없으면 읽으며 형광 표시하기
 // 표(table)는 개념을 견줄 때만 쓴다. 두 칸짜리(pairs)는 물음과 답을 위아래로 놓고, 외국어 표현은 표현을 크게, 뜻을 작게 보인다
 // 답안(talk)은 steps처럼 번호를 붙여 이어 읽게 한다. 다른 조각과 섞인 카드에서는 순서가 끊기므로 번호를 뺀다
@@ -141,7 +160,7 @@ function html(note,rv,card,o){
  const draw=(b,l)=>(T[b.type]||((b,l)=>l.map(({id})=>`<div class="tx"><p class="ln">${M(id)}</p>${D(id)}</div>`).join('')))(b,l);
  if(card){const l=[];for(const r of card.rows){if(l.at(-1)?.[0].b===r.b)l.at(-1).push(r);else l.push([r])}
   const sec=l.length===1&&l[0][0].b.sec;return`<section><h2>${esc(card.t)}${sec!=null&&sec!==false?link(sec,card.t):''}</h2>${card.lead?`<p class="lead">${M(card.lead)}</p>`:''}${l.map(x=>draw(x[0].b,x)).join('')}</section>`}
- const all=rowsOf(note);return`${note.sub?`<p class="sub">${M('i')}</p>`:''}${note.b.map(b=>`<details><summary>${esc(b.t)}</summary>${b.sec!=null?`<p>${link(b.sec,b.t)}</p>`:''}${draw(b,all.filter(r=>r.b===b))}</details>`).join('')}${note.from?`<p class="s from">${esc(note.from)}</p>`:''}`}
+ const all=spare(note);const bare=!base(note).length;return`${bare&&note.sub?`<p class="sub">${M('i')}</p>`:''}${rest(note).map(b=>`<details><summary>${esc(b.t)}</summary>${b.sec!=null?`<p>${link(b.sec,b.t)}</p>`:''}${draw(b,all.filter(r=>r.b===b))}</details>`).join('')}${bare&&note.from?`<p class="s from">${esc(note.from)}</p>`:''}`}
 
 
 // ── 캔들 상황 연습. d 방향(1 위, -1 아래), g 방향 신호, tail 꼬리 방향, band 닿은 밴드 수 ──
@@ -162,5 +181,6 @@ function exam(b,q){
  return `<div class="ex"><ul>${b.rows.map((x,i)=>`<li><span>${esc(x[0])}</span><b class="${r?(q.g[i]===q.d?'ok':'ng'):''}">${esc(q.g[i]>0?x[1]:x[2])}</b></li>`).join('')}</ul>${pic(b,q)}${r
   ?`<h3 id="res" tabindex="-1">${q.ans===r.go?'맞았어요':'다시 볼게요'}: ${esc(b.res[r.go>0?0:r.go<0?1:2])}</h3><p>${r.why}</p><button class="btn q" data-a="redraw" id="more">다른 상황 보기</button>`
   :`<p class="s">${esc(b.ask)}</p><div class="feel">${b.btn.map((x,i)=>`<button class="btn q" data-a="ans" data-v="${[1,-1,0][i]}">${esc(x)}</button>`).join('')}</div>`}</div>`}
-return{blank,html,make,ask,mm,cards,quiz,inks,ink,hides};
+const own=(note,rv,card)=>keys(note,rv,card).own;
+return{blank,html,make,ask,kind,asked,mm,cards,quiz,own,rest,inks,ink,hides};
 })();
