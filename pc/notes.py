@@ -18,6 +18,7 @@ SCHEMA = {"type": "object", "additionalProperties": False, "required": ["goal", 
         "groups": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["t", "items"], "properties": {"t": S, "items": {"type": "array", "items": ITEM}}}},
         "flow": {"type": "array", "description": "이 조각이 담은 줄기 번호, 1부터", "items": {"type": "integer"}},
         "lead": {"type": "string", "description": "카드 첫머리의 배경 설명 한두 문장"},
+        "claim": {"type": "string", "description": "talk에만. 첫 주장이 외국어 문장으로 자료에 없을 때 그 한국어 주장, 있으면 빈 글"},
         "more": {"type": "boolean", "description": "true면 카드가 아니라 더 보기에만 나온다"},
         "tone": {"enum": ["fix", "here"]},
         "choices": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["t", "step"], "properties": {"t": S, "step": {"type": "integer", "description": "steps 항목 번호, 1부터"}}}}}}}}}
@@ -152,6 +153,8 @@ def build(raw, src):
         if len(l) > FIT:
             bad.append(f"'{b['t']}': 카드 한 장에 {len(l)}항목입니다. {FIT}항목까지 됩니다. 겹치는 항목을 합치거나, 이야기가 바뀌는 곳에서 카드를 나누세요. 흐름에 필요한 항목은 빼지 않습니다.")
         marks = [m for x in l for k in BLANK[b["type"]] for m in RE.findall(str(x.get(k) or ""))]
+        if b["type"] == "talk" and "claim" not in b:
+            bad.append(f"'{b['t']}': claim을 적으세요. 첫 주장이 외국어 문장으로 있으면 빈 글, 한국어로만 있으면 그 주장입니다.")
         if not b.get("lead"):
             bad.append(f"'{b['t']}': 카드 첫머리의 배경 설명(lead)을 한두 문장으로 적으세요.")
         for n, x in enumerate(l):
@@ -170,7 +173,7 @@ def build(raw, src):
             bad.append(f"'{b['t']}': {{말}}은 카드마다 2~3개만 씁니다. 덜 중요한 것은 [말]로 바꾸거나 빈칸을 없애세요.")
 
     for b in raw["blocks"]:
-        more = {"more": True} if b.get("more") else {"lead": re.sub(r"[{}\[\]]", "", clean(b["lead"]))} if b.get("lead") else {}
+        more = {"more": True} if b.get("more") else {"lead": re.sub(r"[{}\[\]]", "", clean((f"주장: {b['claim'].strip().rstrip('.')}. 이 주장을 쓴 외국어 문장은 자료에 없습니다. " if b["type"] == "talk" and (b.get("claim") or "").strip() else "") + b["lead"]))} if b.get("lead") else {}
         ty, bid = b["type"], IDS[len(out)]
         where = f"'{b['t']}'"
         sec = lambda at: {"sec": at} if src["unit"] == "sec" else {}

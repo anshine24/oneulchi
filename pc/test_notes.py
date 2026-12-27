@@ -19,7 +19,7 @@ EN = {"unit": None, "from": "근거", "lines": [[0, "offer tangible benefits(실
 w3 = lambda a: [{"a": a, "wrong": ["make physical benefits", "propose touching benefits here", "take useful benefits of it"]}]
 def en(p="{offer tangible benefits}", a="Not really. {I'd rather spend my budget} on more meaningful purposes."):
     return {"goal": "", "kind": "language", "sub": "소개", "blocks": [{"type": "pairs", "t": "표현", "lead": "장점을 말할 때 쓴다", "items": [{"n": "실질적 이점을 제공하다", "p": p, "x": "두루 쓴다", "q": "offer tangible benefits", "blanks": w3(p.strip("{}"))}]},
-        {"type": "talk", "t": "파트 1", "lead": "짧게 답한다", "items": [{"n": "Do you like shopping?", "k": "아니다 · 의미 있는 데 쓰고 싶다", "p": a, "x": "패션 질문에도 쓴다", "q": "I'd rather spend my budget", "blanks": w3("I'd rather spend my budget")}]}]}
+        {"type": "talk", "t": "파트 1", "lead": "짧게 답한다", "claim": "", "items": [{"n": "Do you like shopping?", "k": "아니다 · 의미 있는 데 쓰고 싶다", "p": a, "x": "패션 질문에도 쓴다", "q": "I'd rather spend my budget", "blanks": w3("I'd rather spend my budget")}]}]}
 n3, bad = notes.build(en(), EN); assert not bad and n3["b"][1]["l"][0][1].startswith("아니다") and not n3["o"], (n3, bad)
 _, bad = notes.build(en(p="offer {tangible} benefits"), EN); assert any("통째로" in b for b in bad)
 _, bad = notes.build(en(a="Not really. I'd rather spend"), EN); assert any("빈칸이 없습니다" in b for b in bad)
@@ -49,6 +49,8 @@ r = en(a="{I'd rather spend my budget} on more meaningful purposes.")
 long = {**EN, "lines": [EN["lines"][0], [0, "**Shopping is not my favourite hobby.** I'd rather spend my budget on more meaningful purposes."], [0, "This paragraph is about something else entirely."]]}
 _, bad = notes.build(r, long); assert len(bad) == 1 and "Shopping is not my favourite hobby." in bad[0], bad
 r = en(a="Shopping is not my favourite hobby. {I'd rather spend my budget} on more meaningful purposes."); _, bad = notes.build(r, long); assert not bad, bad
+r = en(); r["blocks"][1]["claim"] = "쇼핑은 낭비다."; n4, bad = notes.build(r, EN); assert not bad and n4["b"][1]["lead"] == "주장: 쇼핑은 낭비다. 이 주장을 쓴 외국어 문장은 자료에 없습니다. 짧게 답한다", (n4, bad)
+del r["blocks"][1]["claim"]; _, bad = notes.build(r, EN); assert any("claim" in b for b in bad)
 import json, sys
 if len(sys.argv) > 1: json.dump(n, open(sys.argv[1], "w"))
 print("ok")
