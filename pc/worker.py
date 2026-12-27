@@ -7,6 +7,7 @@ from pathlib import Path
 
 import book
 import notes
+import quiz
 import tidy
 
 HERE = Path(__file__).resolve().parent
@@ -291,7 +292,27 @@ def write_note(m, src):
     if not note:
         raise Stop("자료의 글에 근거한 노트를 만들지 못했어요. 다시 시도해 보세요.")
     old.write_text(json.dumps(raw, ensure_ascii=False), "utf-8")
+    note["q"] = write_quiz(note, text, src)
     return note
+
+
+def write_quiz(note, text, src):
+    """카드마다 더 낼 문제. 만들지 못해도 노트는 쓴다. 그때는 앱이 빈칸 문제만 낸다."""
+    try:
+        prompt = quiz.ask(note, text)
+        raw = ask_claude(prompt, "quiz.md", quiz.SCHEMA)
+        count = lambda q: sum(map(len, q.values()))
+        q, bad = quiz.build(raw, note, src)
+        log.info("quiz: %d, problems %d", count(q), len(bad))
+        if bad:
+            raw = ask_claude(prompt + f"\n\n직전에 만든 문제:\n{json.dumps(raw, ensure_ascii=False)}\n\n검사에서 걸린 곳입니다. 이곳만 고쳐 전체를 다시 쓰세요.\n" + "\n".join("- " + b for b in bad), "quiz.md", quiz.SCHEMA)
+            q2, bad = quiz.build(raw, note, src)
+            q = q2 if (len(q2), count(q2)) >= (len(q), count(q)) else q
+            log.info("quiz again: %d, problems %d", count(q), len(bad))
+        return q
+    except Exception as e:
+        log.info("quiz %s %s", type(e).__name__, str(e)[:300])
+        return {}
 
 
 # ── 한 건 처리 ──
