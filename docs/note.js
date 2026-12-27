@@ -8,6 +8,8 @@
 // 글 속의 \n은 구분되는 내용 사이의 줄바꿈이다. 띄어쓰기 한 칸을 바꿔 넣으면 말의 번호와 형광 표시의 자리가 그대로다
 // o = {말 번호:[틀린 선지 세 개, 가장 헷갈리는 것부터]}. 없으면 같은 노트의 다른 말로 채운다. 외국어 표현은 틀린 문법을 보고 외우지 않도록 늘 이렇게 한다
 const Note=(()=>{
+// 출처 자리에 알려 주는 것이 없는 문구. 저장돼 있어도 화면에는 내지 않는다
+const source=w=>['붙여 넣은 글','직접 입력한 글','유튜브'].includes(w)?'':w||'';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),RE=/\{(.+?)\}|\[(.+?)\]/gs;
 const mm=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
 // s와 due는 노트의 간격, card는 카드마다의 간격{카드:{s,due}}, hl은 형광 표시{칸:[[시작,끝,말]]}, no는 오답 복습에 나올 말
@@ -164,7 +166,7 @@ function html(note,rv,card,o){
  const draw=(b,l)=>(T[b.type]||((b,l)=>l.map(({id})=>`<div class="tx"><p class="ln">${M(id)}</p>${D(id)}</div>`).join('')))(b,l);
  if(card){const l=[];for(const r of card.rows){if(l.at(-1)?.[0].b===r.b)l.at(-1).push(r);else l.push([r])}
   const sec=l.length===1&&l[0][0].b.sec;return`<section><h2>${esc(card.t)}${sec!=null&&sec!==false?link(sec,card.t):''}</h2>${card.lead?`<p class="lead">${M(card.lead)}</p>`:''}${l.map(x=>draw(x[0].b,x)).join('')}</section>`}
- const all=spare(note);const bare=!base(note).length;return`${bare&&note.sub?`<p class="sub">${M('i')}</p>`:''}${rest(note).map(b=>`<details><summary>${esc(b.t)}</summary>${b.sec!=null?`<p>${link(b.sec,b.t)}</p>`:''}${draw(b,all.filter(r=>r.b===b))}</details>`).join('')}${bare&&note.from?`<p class="s from">${esc(note.from)}</p>`:''}`}
+ const all=spare(note);const bare=!base(note).length;return`${bare&&note.sub?`<p class="sub">${M('i')}</p>`:''}${rest(note).map(b=>`<details><summary>${esc(b.t)}</summary>${b.sec!=null?`<p>${link(b.sec,b.t)}</p>`:''}${draw(b,all.filter(r=>r.b===b))}</details>`).join('')}${bare&&source(note.from)?`<p class="s from">${esc(note.from)}</p>`:''}`}
 
 
 // ── 캔들 상황 연습. d 방향(1 위, -1 아래), g 방향 신호, tail 꼬리 방향, band 닿은 밴드 수 ──
@@ -186,5 +188,5 @@ function exam(b,q){
   ?`<h3 id="res" tabindex="-1">${q.ans===r.go?'맞았어요':'다시 볼게요'}: ${esc(b.res[r.go>0?0:r.go<0?1:2])}</h3><p>${r.why}</p><button class="btn q" data-a="redraw" id="more">다른 상황 보기</button>`
   :`<p class="s">${esc(b.ask)}</p><div class="feel">${b.btn.map((x,i)=>`<button class="btn q" data-a="ans" data-v="${[1,-1,0][i]}">${esc(x)}</button>`).join('')}</div>`}</div>`}
 const own=(note,rv,card)=>keys(note,rv,card).own;
-return{blank,html,make,ask,kind,asked,mm,cards,quiz,own,rest,inks,ink,hides};
+return{source,blank,html,make,ask,kind,asked,mm,cards,quiz,own,rest,inks,ink,hides};
 })();
