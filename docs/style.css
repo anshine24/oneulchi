@@ -104,6 +104,7 @@ summary{min-height:44px;display:flex;align-items:center;font-weight:700;font-siz
 .op.ok{background:var(--sel);border-color:var(--selLine);color:var(--selInk)}.op.ok b{color:inherit}
 .op.no{background:var(--redS);border-color:var(--red);color:var(--red)}.op.no b{color:inherit}
 .op span{flex:1}.op em{font-style:normal;font-size:14px;font-weight:700;white-space:nowrap}
+.pickb{display:grid;gap:8px;margin-top:16px}.ans{margin-top:16px;padding:14px 16px;border-radius:14px;background:var(--soft);font-size:18px;line-height:1.6}
 .quiz{scroll-margin-top:8px}.nt .quiz{padding-block:20px 12px}.quiz>h2{margin-bottom:6px}.quiz .lk{margin-top:8px}.res{margin-top:24px}.res>*+*{margin-top:12px}
 .qt{font-size:22px;font-weight:650;line-height:1.55;margin-top:8px}.gap{display:inline-block;width:76px;height:1.15em;vertical-align:-.2em;border-radius:6px;background:#3a3a3a;margin-inline:2px}.hero .btn.q{background:#333}
 .foot{position:sticky;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding-block:12px calc(12px + env(safe-area-inset-bottom,0px))}
