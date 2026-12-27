@@ -231,7 +231,7 @@ const restBox=m=>{const n=S.notes[m.id],k=Note.rest(n).length;if(!k)return'';exa
 const planTop=w=>{const p=S.plan,k=w.k,m=p.warm[k]||(p.warm.items?p.warm:null),v=p.video?.[k],later=(p.days[k]||[]).filter(x=>x.from>planWeek(S,day()));
  return `<div class="chips">${p.order.map(o=>`<button data-a="day" data-v="${esc(o)}" aria-pressed="${k===o}">${esc(o)}</button>`).join('')}</div>
  ${m?`<p class="s" style="margin-top:12px">${restDay()?`${p.gap?'어제 운동했으니 ':''}오늘은 쉬는 날이에요. 하고 싶으면 해도 됩니다. `:''}${esc(planStage(S,day()).t)}${later.length?` (${later.map(x=>esc(x.n)).join(', ')})`:''}</p>
- <section class="sec">${v?`<h2>오늘의 영상</h2>${vidLink(v)}`:''}<h2 ${v?'style="margin-top:22px"':''}>${esc(m.t)}</h2><ul class="warm">${m.items.map(x=>`<li>${esc(x.n)}${picsOf(x.n).length?picBox(x.n):''}</li>`).join('')}</ul>${p.note?`<p class="s" style="margin-top:14px">${esc(p.note)}</p>`:''}</section>`
+ <section class="sec">${v?`<h2>오늘의 영상</h2>${vidLink(v)}`:''}<h2 ${v?'style="margin-top:22px"':''}>${esc(m.t)}</h2><ul class="warm">${m.items.map(x=>`<li>${esc(x.n)}${x.how?`<p class="s how">${esc(x.how)}</p>`:''}${picsOf(x.n).length?picBox(x.n):''}</li>`).join('')}</ul>${p.note?`<p class="s" style="margin-top:14px">${esc(p.note)}</p>`:''}</section>`
  :'<p class="s" style="margin-top:12px">계획을 새로 바꿨어요. 오늘 적은 기록은 그대로 있고, 다음 운동부터 새 계획이 나옵니다.</p>'}`};
 // 운동마다 적는 비고. 같은 운동을 지난번에 어떻게 했는지 바로 아래에 보여 준다
 const md=d=>`${+d.slice(5,7)}월 ${+d.slice(8)}일`;

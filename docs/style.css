@@ -115,7 +115,7 @@ summary{min-height:44px;display:flex;align-items:center;font-weight:700;font-siz
 #player .row{max-width:600px;margin:auto;padding:2px 20px}
 @media (max-height:560px){body:has(textarea:focus) #player{display:none}}
 .wn textarea{min-height:50px;field-sizing:content}.wl{margin-top:6px;white-space:pre-line}
-.how{margin-top:8px}.warm li{border:0;padding:4px 0}
+.how{margin-top:8px;white-space:pre-line}.warm li{border:0;padding:8px 0}.warm .how{margin-top:2px}
 /* 동작 사진: 휴대폰에서는 크게 보고 옆으로 넘긴다. 넓은 화면에서는 두 장씩 놓는다 */
 .pics{display:flex;gap:8px;margin:10px -20px 0;padding-inline:20px;overflow-x:auto;scroll-snap-type:x proximity;scroll-padding-inline:20px;scrollbar-width:none}.pics::-webkit-scrollbar{display:none}
 .pics button{flex:0 0 min(82%,320px);padding:0;scroll-snap-align:start}.pics img{width:100%;aspect-ratio:25/22;object-fit:cover;border-radius:12px;display:block;background:var(--soft)}
