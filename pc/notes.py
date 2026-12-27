@@ -163,7 +163,7 @@ def build(raw, src):
                 if y is not x:
                     for a, c in (m for f in BLANK[b["type"]] for m in RE.findall(str(y.get(f) or ""))):
                         if len(norm(a or c)) >= 2 and norm(a or c) in norm(RE.sub(" ", str(x.get(k or "x") or ""))):
-                            bad.append(f"'{b['t']}' {n + 1}번째 항목: 설명에 같은 카드의 다른 답 '{a or c}'이 보입니다. 다른 말로 쓰세요.")
+                            bad.append(f"'{b['t']}' {n + 1}번째 항목: 설명에 같은 카드의 다른 답 '{a or c}'이 보입니다. 빈칸을 다른 말로 옮기거나 설명에 다른 내용을 쓰세요. 본문은 고치지 않습니다.")
         if not marks:
             bad.append(f"'{b['t']}': 카드에 빈칸이 없습니다. 가장 중요한 말에 빈칸을 두세요.")
         if sum(bool(a) for a, _ in marks) > 3:
@@ -232,7 +232,7 @@ def build(raw, src):
     seen = norm(" ".join([raw["sub"], *(RE.sub(" ", t) for o in final if not o.get("more") for t in (strings({**o, "l": [x[:2] for x in o["l"]]}) if o["type"] == "talk" else strings(o)))]))
     for w in dict.fromkeys(words):
         if len(norm(w)) >= 3 and norm(w) in seen:
-            bad.append(f"빈칸 '{w}'의 답이 노트의 다른 곳에 그대로 보입니다. 다른 말로 바꾸거나 빈칸을 옮기세요.")
+            bad.append(f"빈칸 '{w}'의 답이 노트의 다른 곳에 그대로 보입니다. 본문은 고치지 말고 빈칸을 다른 말로 옮기세요.")
     if not words:
         bad.append("빈칸이 하나도 없습니다.")
     note = {"sub": re.sub(r"[{}\[\]]", "", clean(raw["sub"])), "from": src["from"], "b": final, "d": why, "o": opts, "ev": evid}
