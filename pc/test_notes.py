@@ -25,12 +25,12 @@ _, bad = notes.build(en(p="offer {tangible} benefits"), EN); assert any("통째�
 _, bad = notes.build(en(a="Not really. I'd rather spend"), EN); assert any("핵심 표현" in b for b in bad)
 _, bad = notes.build(en(a="{I'd rather spend my budget} and offer tangible benefits"), EN); assert not any("다른 곳에" in b for b in bad)
 # 카드의 수와 양
-r = raw(); r["blocks"] = [{**r["blocks"][0], "t": f"순서 {i}"} for i in range(9)]
-_, bad = notes.build(r, SRC); assert any("카드가 9장" in b for b in bad)
+r = raw(); r["blocks"] = [{**r["blocks"][0], "t": f"순서 {i}"} for i in range(12)]
+_, bad = notes.build(r, SRC); assert any("카드가 12장" in b for b in bad)
 for b in r["blocks"][2:]: b["more"] = True
 n, bad = notes.build(r, SRC); assert not any("장입니다" in b for b in bad) and n["b"][2]["more"] and "more" not in n["b"][1], bad
-r = raw(p="{물} {550ml}를 {센} {불}로"); r["blocks"][0]["items"] *= 2
-_, bad = notes.build(r, SRC); assert any("4항목입니다" in b for b in bad) and any("2~3개만" in b for b in bad), bad
+r = raw(p="{물} {550ml}를 {센} {불}로"); r["blocks"][0]["items"] *= 4
+_, bad = notes.build(r, SRC); assert any("8항목입니다" in b for b in bad) and any("2~3개만" in b for b in bad), bad
 r = raw(p="물"); _, bad = notes.build(r, SRC); assert any("빈칸이 없습니다" in b for b in bad)
 # 설명
 assert n3["d"] == {"a0": "두루 쓴다", "b0": "패션 질문에도 쓴다"} and n3["b"][0]["lead"] and "x" not in str(n3["b"][0]["l"]), n3
@@ -38,6 +38,12 @@ r = en(); del r["blocks"][0]["lead"], r["blocks"][1]["items"][0]["x"]
 _, bad = notes.build(r, EN); assert any("lead" in b for b in bad) and any("x에 까닭" in b for b in bad), bad
 r = raw(); r["blocks"][0]["items"][1]["s"] = "물은 550ml가 맞다"
 _, bad = notes.build(r, SRC); assert any("다른 답 '550ml'" in b for b in bad), bad
+# 줄기가 모두 카드에 있어야 하고, 빈칸 없는 항목은 설명이 없어도 된다
+r = raw(); r["flow"] = ["물 넣기", "스프 넣기", "먹기"]; r["blocks"][0]["flow"] = [1, 2]; del r["blocks"][0]["items"][1]["s"]
+_, bad = notes.build(r, SRC); assert len(bad) == 1 and "줄기 3번 '먹기'" in bad[0], bad
+r["blocks"].append({**r["blocks"][0], "t": "더", "more": True, "flow": [3]})
+_, bad = notes.build(r, SRC); assert any("줄기 3번" in b for b in bad), bad
+r["blocks"][0]["flow"] = [1, 2, 3]; r["blocks"].pop(); _, bad = notes.build(r, SRC); assert not bad, bad
 import json, sys
 if len(sys.argv) > 1: json.dump(n, open(sys.argv[1], "w"))
 print("ok")

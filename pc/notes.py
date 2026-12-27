@@ -6,15 +6,17 @@ ITEM = {"type": "object", "additionalProperties": False, "required": ["q"], "pro
     "n": S, "p": S, "s": S, "a": S, "b": S, "c": S, "k": S, "x": {"type": "string", "description": "이해를 돕는 까닭, 맥락, 예시. 한두 문장"}, "q": {"type": "string", "description": "근거가 되는 자료 원문. 글자 그대로"},
     "blanks": {"type": "array", "description": "이 항목의 빈칸마다 하나", "items": {"type": "object", "additionalProperties": False, "required": ["a", "wrong"], "properties": {
         "a": {"type": "string", "description": "빈칸 말 그대로, 괄호 없이"}, "wrong": {"type": "array", "minItems": 3, "maxItems": 3, "items": S}}}}}}
-SCHEMA = {"type": "object", "additionalProperties": False, "required": ["goal", "kind", "sub", "blocks"], "properties": {
+SCHEMA = {"type": "object", "additionalProperties": False, "required": ["goal", "kind", "flow", "sub", "blocks"], "properties": {
     "goal": {"type": "string", "description": "이 자료로 무엇을 할 수 있게 되려는지 한 줄"},
     "kind": {"type": "string", "description": "자료 종류의 이름. 맞는 것이 없으면 common"},
+    "flow": {"type": "array", "minItems": 1, "maxItems": 15, "description": "자료의 줄기를 처음부터 끝까지, 자료 순서대로 한 줄씩", "items": S},
     "sub": S,
     "blocks": {"type": "array", "minItems": 1, "maxItems": 15, "items": {"type": "object", "additionalProperties": False, "required": ["type", "t"], "properties": {
         "type": {"enum": ["steps", "pairs", "table", "text", "fold", "pick", "talk"]}, "t": S,
         "items": {"type": "array", "items": ITEM},
         "head": {"type": "array", "items": S, "minItems": 3, "maxItems": 3},
         "groups": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["t", "items"], "properties": {"t": S, "items": {"type": "array", "items": ITEM}}}},
+        "flow": {"type": "array", "description": "이 조각이 담은 줄기 번호, 1부터", "items": {"type": "integer"}},
         "lead": {"type": "string", "description": "카드 첫머리의 배경 설명 한두 문장"},
         "more": {"type": "boolean", "description": "true면 카드가 아니라 더 보기에만 나온다"},
         "tone": {"enum": ["fix", "here"]},
@@ -24,6 +26,7 @@ WHY = {"steps": "s", "table": "c", "pairs": "x", "talk": "x"}  # 항목마다 �
 NEED = {"talk": "nkp", "steps": "np", "pairs": "np", "table": "nab", "text": "p", "fold": "p"}
 # 빈칸을 둘 수 있는 곳
 BLANK = {"talk": "p", "steps": "ps", "pairs": "p", "table": "nabc", "text": "p", "fold": ""}
+MOST, FIT = 9, {"talk": 1}  # 카드 수, 카드 한 장의 항목 수(그 밖은 6). docs/note.js와 같은 값
 RE = re.compile(r"\{(.+?)\}|\[(.+?)\]")
 IDS = "abcdefghjklmnop"  # i는 앱이 맨 위 한 줄에 쓴다
 
@@ -125,19 +128,23 @@ def build(raw, src):
     decks = [b for b in raw["blocks"] if b["type"] not in ("fold", "pick") and not b.get("more")]
     if not decks:
         bad.append("카드가 한 장도 없습니다. 꼭 기억할 조각은 more 없이 쓰세요.")
-    if len(decks) > 7:
-        bad.append(f"카드가 {len(decks)}장입니다. 가장 중요한 5장 안팎(많아도 7장)만 남기고 나머지 조각은 more를 true로 하세요.")
+    if len(decks) > MOST:
+        bad.append(f"카드가 {len(decks)}장입니다. 이어지는 내용을 한 카드로 합쳐 {MOST}장 안으로 줄이세요. 줄기를 빼서 줄이지 않습니다.")
+    held = {n for b in decks for n in b.get("flow") or []}
+    for n, f in enumerate(raw.get("flow") or []):
+        if n + 1 not in held:
+            bad.append(f"줄기 {n + 1}번 '{f}'이 카드에 없습니다. 맞는 카드에 넣고 그 카드의 flow에 번호를 적으세요.")
     for b in decks:
         l = [x for g in b.get("groups") or [] for x in g["items"]] if b["type"] == "table" else b.get("items") or []
-        top = {"table": 4, "talk": 1}.get(b["type"], 3)
+        top = FIT.get(b["type"], 6)
         if len(l) > top:
-            bad.append(f"'{b['t']}': 카드 한 장에 {len(l)}항목입니다. {top}항목까지만 남기고 나머지는 more 조각으로 옮기세요.")
+            bad.append(f"'{b['t']}': 카드 한 장에 {len(l)}항목입니다. {top}항목까지 됩니다. 겹치는 항목을 합치거나, 이야기가 바뀌는 곳에서 카드를 나누세요. 흐름에 필요한 항목은 빼지 않습니다.")
         marks = [m for x in l for k in BLANK[b["type"]] for m in RE.findall(str(x.get(k) or ""))]
         if not b.get("lead"):
             bad.append(f"'{b['t']}': 카드 첫머리의 배경 설명(lead)을 한두 문장으로 적으세요.")
         for n, x in enumerate(l):
             k = WHY.get(b["type"])
-            if k and not x.get(k):
+            if k and not x.get(k) and any(RE.search(str(x.get(f) or "")) for f in BLANK[b["type"]]):  # 이어 주는 항목은 설명이 없어도 된다
                 bad.append(f"'{b['t']}' {n + 1}번째 항목: {k}에 까닭, 맥락, 예시 가운데 하나를 적으세요.")
             # 문제를 풀면 그 항목의 설명이 보이므로, 같은 카드의 다른 답이 들어 있으면 안 된다
             for y in l:
