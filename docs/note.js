@@ -4,7 +4,7 @@
 // 글 속의 {말}은 문제로 더 자주 나오는 중요한 말(카드마다 3개까지), [말]은 그 밖에 문제로 나오는 말이다. {말}이 외국어 표현이면 카드에서 민트색으로 보이고, 한글이 들어 있으면 색을 넣지 않는다
 // 말의 번호: 괄호 친 말은 `칸-순서`, 직접 형광 표시한 말은 `칸@시작-끝`. 조각의 id와 순서가 칸 이름이 되므로 바꾸면 복습 기록이 어긋난다
 // q = {말 번호:[{k 유형(use 언제·어떻게, why 까닭, mean 뜻), q 질문, a 정답, w:[틀린 선지 세 개]}]} 문제은행. 빈칸 문제(fill)는 저장하지 않아도 늘 있다. 정답이 외국어 표현이면 w가 없어도 된다
-// r = {카드 id:[{id, q 질문, a 답}]} 떠올리고 확인하는 문제. 있으면 그 노트는 사지선다 대신 이것으로 묻는다. 답의 {말}은 핵심어이고, 힌트는 핵심어를 절반쯤 비운 답이다. 앞에 둔 질문부터 낸다. 번호는 `?id`다
+// task = {카드 id:{q 질문, a 답}} 카드마다 하나씩 두는 응용문제. 새 상황에 카드의 원칙을 써 보게 하고, 답을 본 뒤 스스로 맞았는지 고른다. 있으면 그 노트는 사지선다를 내지 않는다. task에 없는 카드는 가볍게 한 번 보고 복습에 넣지 않는다. 답의 {말}은 외울 핵심이다. 문제 번호는 `!카드 id`
 // 글 속의 \n은 구분되는 내용 사이의 줄바꿈이다. 띄어쓰기 한 칸을 바꿔 넣으면 말의 번호와 형광 표시의 자리가 그대로다
 // o = {말 번호:[틀린 선지 세 개, 가장 헷갈리는 것부터]}. 없으면 같은 노트의 다른 말로 채운다. 외국어 표현은 틀린 문법을 보고 외우지 않도록 늘 이렇게 한다
 const Note=(()=>{
@@ -90,27 +90,13 @@ function keys(note,rv,card){
 const mix=l=>{l=[...l];for(let i=l.length;i>1;){const j=rnd(i--);[l[i],l[j]]=[l[j],l[i]]}return l};
 // 말마다 낼 수 있는 문제의 유형. 문제은행에 빠진 것이나 모양이 틀린 것은 건너뛴다
 const bank=(note,k,t)=>{const l=note.q?.[k];return Array.isArray(l)?l.find(x=>x?.k===t):null};
-const kinds=(note,k,rv)=>note.r?combos(recall(note,k,rv)?.n||1):['fill','use','why','mean'].filter(t=>t==='fill'?ask(note,k,rv):put(note,k,rv,t));
+const kinds=(note,k,rv)=>['fill','use','why','mean'].filter(t=>t==='fill'?ask(note,k,rv):put(note,k,rv,t));
 const last=(rv,k)=>Math.max(0,...Object.values(rv.asked?.[k]||{}));
 const kind=(note,k,rv)=>mix(kinds(note,k,rv)).sort((p,q)=>(rv.asked?.[k]?.[p]||0)-(rv.asked?.[k]?.[q]||0))[0]||'fill';
 const asked=(rv,k,t)=>{((rv.asked||={})[k]||={})[t||'fill']=Date.now()};
-// 떠올리는 문제의 힌트는 답의 핵심어를 절반(올림) 비운 것이다. 2개면 1개, 3개나 4개면 2개, 5개면 3개를 비운다
-// 유형은 비울 핵심어의 조합(h0.2처럼 순서를 점으로 이음)이다. 유형을 오래 안 나온 것부터 고르므로 비우는 곳이 복습마다 달라진다. 핵심어가 다섯이 넘으면 이어진 것끼리만 묶는다
-const combos=n=>{const m=Math.ceil(n/2),o=[],go=(a,i)=>{if(a.length===m)o.push(a);else for(;i<n;i++)go([...a,i],i+1)};
- if(n>5)for(let i=0;i<n;i++)o.push(Array.from({length:m},(_,j)=>(i+j)%n));else go([],0);return o.map(a=>'h'+a.join('.'))};
-// recall은 {t 질문, full 답(핵심어 표시), hint 힌트, n 핵심어 수}. 직접 표시한 말은 그 말을 비운 문장으로 묻고, 두 낱말 이상이면 낱말의 절반을 비운 힌트를 준다
-const fold=(x,w,f)=>{let o='',i=0;w.forEach((v,n)=>{o+=esc(x.slice(i,v.a))+f(x.slice(v.a,v.b),n);i=v.b});return o+esc(x.slice(i))};
-const gap=(x,w,i)=>fold(x,w,(t,n)=>i.includes(n)?GAP:esc(t)),mark=(x,w)=>fold(x,w,t=>`<span class="k">${esc(t)}</span>`);
-function recall(note,k,rv,kd){const off=n=>(combos(n).includes(kd)?kd:combos(n)[0]).slice(1).split('.').map(Number);
- if(k[0]==='?'){const x=Object.values(note.r).flat().find(x=>x?.id===k.slice(1));if(!x?.q||!x.a)return null;
-  const{x:a,w}=parse(x.a);return{recall:true,h:'',t:esc(x.q),full:mark(a,w),hint:w.length?gap(a,w,off(w.length)):'',n:w.length}}
- const p=place(note,k),c=p&&cells(note)[p.id];if(!c||!rv.no?.[k]&&!inks(note,rv)[p.id]?.some(r=>r[0]===p.a&&r[1]===p.b))return null;
- const w=[...c.x.slice(p.a,p.b).matchAll(/\S+/g)].map(m=>({a:p.a+m.index,b:p.a+m.index+m[0].length}));
- return{recall:true,h:esc(c.h),t:gap(c.x,[p],[0]),full:mark(c.x,[p]),hint:w.length>1?gap(c.x,w,off(w.length)):'',n:w.length,sec:c.sec}}
 // 카드 한 장의 문제. 직접 표시한 말이 먼저고, 남는 자리는 오래 안 나온 말부터 채운다. 똑같이 오래됐으면 무작위이고, 중요한 말이 두 배로 잘 나온다. 되도록 서로 다른 칸에서 고른다
 function quiz(note,rv,card,max=3){
- // 떠올리는 문제는 카드마다 두 개, 직접 표시한 말이 있으면 그것까지 세 개다
- if(note.r){const old=l=>l.sort((p,q)=>last(rv,p)-last(rv,q)),l=(note.r[card.id]||[]).map(x=>'?'+x?.id).filter(x=>ask(note,x,rv)),mine=old(keys(note,rv,card).own).slice(0,2),got=old([...l]).slice(0,Math.min(2,max-mine.length));return[...l.filter(x=>got.includes(x)),...mine]}
+ if(note.task)return ask(note,'!'+card.id,rv)?['!'+card.id]:[];
  const k=keys(note,rv,card),ok=x=>ask(note,x,rv),old=l=>l.sort((p,q)=>last(rv,p)-last(rv,q)),pool=old(mix([...k.mint,...k.mint,...k.rest])),got=old(mix(k.own.filter(ok))).slice(0,max),at=x=>place(note,x);
  for(const fresh of[true,false])for(const x of pool){if(got.length>=max)break;if(!got.includes(x)&&!(fresh&&got.some(g=>at(g).id===at(x).id))&&ok(x))got.push(x)}
  const o=[...k.own,...k.mint,...k.rest].filter(x=>got.includes(x)),pos=spots(card);return o.sort((p,q)=>pos.indexOf(at(p).id)-pos.indexOf(at(q).id)||at(p).a-at(q).a)}
@@ -130,7 +116,7 @@ const TWO={은:'은(는)',는:'은(는)',이:'이(가)',가:'이(가)',을:'을(
 // 한 문제 = {h 자리, t 빈칸을 낸 글, c 함께 볼 글, full 채운 글, o 선지(첫째가 정답), sec}. 노트가 바뀌거나 형광 표시를 지워 말이 없어졌으면 null
 // kd는 유형. 그 유형의 문제가 노트에서 없어졌으면 빈칸 문제로 낸다
 function ask(note,k,rv,kd){
- if(note.r)return recall(note,k,rv,kd);
+ if(note.task){const x=k[0]==='!'&&note.task[k.slice(1)];return x?.q&&x.a?{task:true,t:esc(x.q),full:esc(x.a).replace(/\{(.+?)\}/gs,'<span class="k">$1</span>')}:null}
  const b=kd&&kd!=='fill'&&put(note,k,rv,kd);if(b)return b;
  const p=place(note,k),c=p&&cells(note)[p.id];if(!c||(k.includes('@')&&!inks(note,rv)[p.id]?.some(r=>r[0]===p.a&&r[1]===p.b)))return null;
  const w=c.x.slice(p.a,p.b),o=note.o?.[k]||others(note,k,p,rv);if(!o.length)return null;
