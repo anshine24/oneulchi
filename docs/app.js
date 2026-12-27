@@ -169,7 +169,7 @@ note(){
  const rv=S.rv[m.id]||Note.blank(),st=stat(m),l=Note.cards(n,rv);
  const quit=`<button class="ic" data-a="go" data-v="today" aria-label="닫기">${ic('x')}</button>`,shut='<button class="btn" data-a="go" data-v="today">닫기</button>',all=()=>`<div class="all" data-n="${esc(m.id)}">${Note.html(n,rv,null,{vid:m.vid,ex})}</div>`;
  if(!l.length){exam(n);return `<div class="w nt"><div class="top"><h1>${esc(m.t)}</h1>${quit}</div>${all()}</div><div class="foot"><div class="w">${shut}</div></div>`}
- const start=st==='new'?`<button class="btn" data-a="learn" data-v="${m.id}">문제 풀며 시작하기</button>`:'',more=Note.rest(n).length;
+ const start=st==='new'?`<button class="btn" data-a="learn" data-v="${m.id}">복습 시작하기</button>`:'',more=Note.rest(n).length;
  // 마지막 카드 다음 장에는 카드에 없는 내용이 나온다. 형광 표시로 카드가 늘어도 자리가 밀리지 않게 번호가 아니라 end로 둔다
  if(v.end&&more){exam(n);
   return `<div class="bar"><i style="width:100%"></i></div><div class="w nt"><div class="top"><span class="s">${esc(m.t)}</span>${quit}</div><h1 style="font-size:22px">카드에 없는 내용 ${more}개</h1><p class="s">${REST}</p>${all()}</div>
@@ -177,11 +177,11 @@ note(){
  const at=v.p=Math.max(0,Math.min(+v.p||0,l.length-1)),last=at===l.length-1,x=v.hide,any=Object.keys(Note.inks(n,rv)).length;
  // 넘겨 보며 푸는 문제는 연습이라 날짜와 오답 기록을 바꾸지 않는다
  if(v.q?.m!==m.id||v.q.c!==l[at].id)v.q=deal({m:m.id,c:l[at].id});
- const ks=x?[]:asks(v.q),wait=ks.filter(k=>!(k in v.q.a));
+ const ks=x?[]:asks(v.q);
  return `<div class="bar"><i style="width:${(at+1)/l.length*100}%"></i></div><div class="w nt"><div class="top"><span class="s">${esc(m.t)} · ${at+1} / ${l.length}</span>${quit}</div>
- <div class="pg" data-n="${esc(m.id)}">${Note.html(n,rv,l[at],{vid:m.vid,hide:x})}</div>${quizzes(v.q,ks,ks,true)}${ks.length&&!wait.length?'<button class="lk" data-a="again">다른 문제로 다시 풀기</button>':''}</div>
+ <div class="pg" data-n="${esc(m.id)}">${Note.html(n,rv,l[at],{vid:m.vid,hide:x})}</div>${quizzes(v.q,ks,ks,true)}${ks.length&&ks.every(k=>k in v.q.a)?'<button class="lk" data-a="again">다른 문제로 다시 풀기</button>':''}</div>
  <div class="foot"><div class="w">${x?'<p class="s">누르면 열리고, 몰랐다면 한 번 더 누르세요. 몰랐던 말은 내일 오답 복습에 나와요.</p>':any?'':'<p class="s">기억하고 싶은 말을 누르면 형광 표시가 되고, 문제로 먼저 나와요.</p>'}
- <div class="row sp"><button class="lk" data-a="hide" aria-pressed="${!!x}">${x?'다시 보기':'가리고 보기'}</button>${wait.length?`<button class="lk" data-a="down" data-v="${ks.indexOf(wait[0])}">문제 풀기</button>`:''}${more&&!last?'<button class="lk" data-a="more">더 보기</button>':''}</div>
+ <div class="row sp"><button class="lk" data-a="hide" aria-pressed="${!!x}">${x?'다시 보기':'가리고 보기'}</button>${more&&!last?'<button class="lk" data-a="more">더 보기</button>':''}</div>
  <div class="row"><button class="btn q pv" data-a="page" data-v="-1" aria-label="이전 카드" ${at?'':'disabled'}>${ic('back')}</button>${!last?'<button class="btn" data-a="page" data-v="1">다음 카드</button>':!more?start||shut:start?start+`<button class="btn q pv" data-a="page" data-v="1" aria-label="카드에 없는 내용" style="transform:scaleX(-1)">${ic('back')}</button>`:'<button class="btn" data-a="page" data-v="1">카드에 없는 내용</button>'}</div></div></div>`},
 drill(){
  const z=S.qz;if(!['cards','no'].includes(z?.t))return V.today();

@@ -4,6 +4,8 @@
 --bg:#0f0f0f;--ink:#f3f3f3;--sub:#ababab;--line:#303030;--soft:#1d1d1d;--blue:#f0f0f0;--on:#141414;--blueT:#f3f3f3;--blueS:#2a2a2a;--mark:#86e0c6;--markInk:#0c2620;--red:#ff8f92;--redS:#45201f;--hero:#222222;--heroInk:#fff;--heroSub:#c6c6c6;--cta:#86e0c6;--ctaInk:#0c2620;
 --sel:#0e4335;--selInk:#c9fbea;--selLine:#2dffbd;--wo:#143029;--woSub:#a6cdc1}
 html{background:var(--bg)}
+/* 카드를 옆으로 밀 때 브라우저의 뒤로 가기가 함께 되지 않게 한다 */
+html,body,main{overscroll-behavior-x:none}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;height:100dvh}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Pretendard Variable",Pretendard,"Noto Sans KR",sans-serif;word-break:keep-all;overflow-wrap:anywhere;display:flex;flex-direction:column;-webkit-tap-highlight-color:transparent}
