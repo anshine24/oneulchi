@@ -222,7 +222,7 @@ const restBox=(m,name)=>{const n=S.notes[m.id],k=Note.rest(n).length;if(!k)retur
 const planTop=w=>{const p=S.plan,k=w.k,m=p.warm[k]||(p.warm.items?p.warm:null),v=p.video?.[k],later=(p.days[k]||[]).filter(x=>x.from>planWeek(S,day()));
  return `<div class="chips">${p.order.map(o=>`<button data-a="day" data-v="${esc(o)}" aria-pressed="${k===o}">${esc(o)}</button>`).join('')}</div>
  ${m?`<p class="s" style="margin-top:12px">${restDay()?`${p.gap?'어제 운동했으니 ':''}오늘은 쉬는 날이에요. 하고 싶으면 해도 됩니다. `:''}${esc(planStage(S,day()).t)}${later.length?` (${later.map(x=>esc(x.n)).join(', ')})`:''}</p>
- <section class="sec">${v?`<h2>오늘의 영상</h2>${vidLink(v)}`:''}<h2 ${v?'style="margin-top:22px"':''}>${esc(m.t)}</h2><ul class="warm">${m.items.map(x=>`<li>${esc(x.n)}${picsOf(x.n).length?picBox(x.n):''}</li>`).join('')}</ul>${p.note?`<p class="s" style="margin-top:14px">${esc(p.note)}</p>`:''}</section>`
+ <section class="sec">${v?`<h2>오늘의 영상</h2>${vidLink(v)}`:''}<h2 ${v?'style="margin-top:22px"':''}>${esc(m.t)}</h2><ul class="warm">${m.items.map(x=>`<li>${esc(x.n)}${picsOf(x.n).length?picBox(x.n):''}</li>`).join('')}</ul>${packBox()}${p.note?`<p class="s" style="margin-top:14px">${esc(p.note)}</p>`:''}</section>`
  :'<p class="s" style="margin-top:12px">계획을 새로 바꿨어요. 오늘 적은 기록은 그대로 있고, 다음 운동부터 새 계획이 나옵니다.</p>'}`};
 // 운동마다 적는 비고. 같은 운동을 지난번에 어떻게 했는지 바로 아래에 보여 준다
 const md=d=>`${+d.slice(5,7)}월 ${+d.slice(8)}일`;
@@ -232,19 +232,35 @@ const noteBox=(x,i)=>{const l=lastNote(x.n);return `<label class="f wn" for="wn$
 const PICS=2,picMax=n=>Math.max(PICS,snapOf(n)?.snap?.length||0),snapOf=n=>{const l=S.plan?Object.values(S.plan.days).flat().filter(x=>x.n===n&&x.vid):[];return l.find(x=>x.snap)||l[0]};
 let picFor=null,picBusy=false; // picFor: 영상을 보며 캡처할 운동. 이때 붙여 넣은 그림은 그 운동의 사진이 된다
 const picsOf=n=>S.pics[n]?.l||[];
-const picBox=n=>{const l=picsOf(n);return l.length?`<div class="pics" data-n="${esc(n)}">${l.map((p,i)=>`<button data-a="pics" data-v="${esc(n)}"><img src="${esc(p.u)}" alt="${esc(n)} ${i+1}번째 사진 크게 보기" loading="lazy" decoding="async"></button>`).join('')}</div>`:`<button class="lk" data-a="pics" data-v="${esc(n)}">사진 넣기</button>`};
+// 사진 위 화살표(a)와 아래 설명(c)은 그림에 새기지 않고 자료로 둔다. 화살표는 점이 있는 곳에서 화살촉 쪽으로 움직인다는 뜻이다. 칸은 1000×880
+const arrow=a=>{const n=a.length,[x,y]=a,X=a[n-2],Y=a[n-1],t=Math.atan2(Y-a[n-3],X-a[n-4]),h=o=>`${Math.round(X+56*Math.cos(t+o))} ${Math.round(Y+56*Math.sin(t+o))}`,d=`M${x} ${y}${n>4?`Q${a[2]} ${a[3]} `:'L'}${X} ${Y}M${h(2.55)}L${X} ${Y}L${h(-2.55)}`;
+ return `<svg viewBox="0 0 1000 880" aria-hidden="true"><path class="b" d="${d}"/><circle class="b" cx="${x}" cy="${y}" r="20"/><path d="${d}"/><circle cx="${x}" cy="${y}" r="20"/></svg>`};
+const shotOf=(p,n,i)=>`<span class="shot"><img src="${esc(p.u)}" alt="${esc(p.c||`${n} ${i+1}번째 사진`)}" loading="lazy" decoding="async">${p.a?arrow(p.a.map(Number)):''}</span>${p.c?`<span class="cap">${esc(p.c)}</span>`:''}`;
+const picBox=n=>{const l=picsOf(n);return l.length?`<div class="pics" data-n="${esc(n)}">${l.map((p,i)=>`<button data-a="pics" data-v="${esc(n)}">${shotOf(p,n,i)}</button>`).join('')}</div>`:`<button class="lk" data-a="pics" data-v="${esc(n)}">사진 넣기</button>`};
 async function addPics(n,files){
  const room=picMax(n)-picsOf(n).length;if(picBusy)return toast('사진을 올리는 중이에요');if(room<1)return toast(`사진은 ${picMax(n)}장까지예요. 한 장을 빼고 넣어 주세요`);
  picBusy=true;toast('사진을 올리는 중이에요');
  try{const l=await store.putPages('mv'+Date.now().toString(36),files.slice(0,room).map(f=>()=>Intake.shrink(f,1000)));if(!S)return;
   S.pics[n]={at:Date.now(),l:[...picsOf(n),...l].slice(0,picMax(n))};save();render();if(sheet.open&&$('[data-pics]')?.dataset.pics===n)ACT.pics(n);const i=picsOf(n).length,more=picFor===n&&snapOf(n)?.snap?.[i]!=null;toast(`${n} 사진 ${i}장${more?'. 다음 장면으로 넘어가요':'을 넣었어요'}`);if(more)ACT.shot(n+','+i)}
  catch{toast('사진을 올리지 못했어요. 다시 넣어 주세요')}finally{picBusy=false}}
+// 한 번만 쓰는 칸: 화살표가 그림에 새겨진 첫 사진(폴더 이름 OLD)을 깨끗한 사진으로 바꾼다. 다 바뀌면 사라지고, 확인한 뒤 코드도 지운다
+const OLD='/mvmy5plsda-',stale=n=>picsOf(n).some(p=>p.p.includes(OLD));
+const packBox=()=>Object.keys(S.pics).some(stale)?`<label class="btn filebtn" style="margin-top:14px">새 사진으로 바꾸기<input type="file" data-to="pack"></label>`:'';
+async function addPack(f){
+ if(picBusy)return toast('사진을 올리는 중이에요');let all;
+ try{all=Object.entries(JSON.parse(await f.text()));if(!all.length||all.some(([,l])=>!Array.isArray(l)||l.some(x=>!x.b)))throw 0}catch{return toast('새 사진 파일이 아니에요')}
+ picBusy=true;const id='mv'+Date.now().toString(36);
+ try{for(const[i,[n,l]]of all.entries()){if(!stale(n))continue;toast(`사진을 바꾸는 중이에요 ${i+1}/${all.length}`);
+   const up=await store.putPages(id+'-'+i,l.map(x=>()=>new Blob([Uint8Array.from(atob(x.b),c=>c.charCodeAt(0))],{type:'image/jpeg'})));if(!S)return;
+   const old=picsOf(n).map(p=>p.p);S.pics[n]={at:Date.now(),l:up.map((p,j)=>({...p,c:l[j].c,...(l[j].a?{a:l[j].a}:{})}))};save();store.dropPages(old).catch?.(()=>{})}
+  render();toast('사진을 모두 바꿨어요')}
+ catch{render();toast('바꾸다가 멈췄어요. 같은 파일을 다시 고르면 이어서 바꿔요')}finally{picBusy=false}}
 // 사진 주소는 30일짜리라, 20일이 지나면 운동 화면을 열 때 새로 받는다
 let signing=false;
 async function freshPics(){
  const old=Object.keys(S.pics).filter(n=>S.pics[n].l.length&&(Date.now()-S.pics[n].at>20*864e5||S.pics[n].l.some(p=>!p.u)));if(!old.length||signing||!store)return;signing=true;
  try{const l=await store.signPages(old.flatMap(n=>S.pics[n].l.map(p=>p.p))),u=Object.fromEntries(l.map(p=>[p.p,p]));if(!S)return;
-  for(const n of old)if(S.pics[n]?.l.every(p=>u[p.p]))S.pics[n]={at:Date.now(),l:S.pics[n].l.map(p=>u[p.p])};save();render()}catch{}finally{setTimeout(()=>signing=false,60000)}}
+  for(const n of old)if(S.pics[n]?.l.every(p=>u[p.p]))S.pics[n]={at:Date.now(),l:S.pics[n].l.map(p=>({...p,...u[p.p]}))};save();render()}catch{}finally{setTimeout(()=>signing=false,60000)}}
 const past=()=>allWos(S).filter(w=>w!==W()&&didIt(w)).sort((a,b)=>a.d<b.d?1:-1).slice(0,10);
 function drillEnd(z){
  const cd=z.t==='cards',all=cd?z.l.flatMap(c=>c.ks.filter(k=>k in c.a).map(k=>({m:c.m,k,t:c.t?.[k],ok:c.a[k]===0}))):z.l.map((c,i)=>({...c,ok:z.log[i]===0})),bad=all.filter(c=>!c.ok),w=wrong().length,row=c=>{const q=askOf(c);return q?`<li style="padding-block:14px"><small>${q.h||esc(S.mats.find(m=>m.id===c.m)?.t)}</small><p>${q.full}</p>${q.say?`<p><span class="k">${q.say}</span></p>`:''}</li>`:''},
@@ -364,7 +380,7 @@ const ACT={
  play(v){picFor=null;const[id,a,b,...n]=v.split(',');sheet.open&&sheet.close();player.play(id,a,b,n.join(','));if(view()!=='workout')go('workout')},
  vclose(){picFor=null;player.close()},
  pics(n){const x=snapOf(n),l=picsOf(n),max=picMax(n);
-  open(`${head(esc(n)+' 사진')}<div data-pics="${esc(n)}">${l.length?`<div class="big2">${l.map((p,i)=>`<div><img src="${esc(p.u)}" alt="${esc(n)} ${i+1}번째 사진"><button class="lk" data-a="unpic" data-v="${i}">이 사진 빼기</button></div>`).join('')}</div>`:''}
+  open(`${head(esc(n)+' 사진')}<div data-pics="${esc(n)}">${l.length?`<div class="big2">${l.map((p,i)=>`<div>${shotOf(p,n,i)}<button class="lk" data-a="unpic" data-v="${i}">이 사진 빼기</button></div>`).join('')}</div>`:''}
   ${l.length<max?`${x?.snap?`<p style="margin-top:8px">캡처할 장면이에요. 누르면 영상이 그 장면을 느리게 보여 줍니다. 그때 캡처하고 Ctrl+V를 누르세요.</p><div class="chips">${x.snap.map((t,i)=>`<button data-a="shot" data-v="${esc(n)},${i}">${mmss(t)}</button>`).join('')}</div>`:'<p style="margin-top:8px">PC에서는 화면을 캡처하고 Ctrl+V를 누르면 바로 들어갑니다.</p>'}<div class="acts"><label class="btn filebtn">사진 고르기<input type="file" data-to="move" accept="image/*" multiple></label></div>`:''}</div>`)},
  shot(v){const c=v.lastIndexOf(','),n=v.slice(0,c),x=snapOf(n);sheet.open&&sheet.close();player.play(x.vid,x.snap[+v.slice(c+1)],0,n,true);picFor=n},
  async unpic(i){const n=$('[data-pics]').dataset.pics,p=picsOf(n)[+i];if(!p||picBusy)return;const l=picsOf(n).filter(x=>x!==p);if(l.length)S.pics[n]={...S.pics[n],l};else delete S.pics[n];save();render();ACT.pics(n);try{await store.dropPages([p.p])}catch{}},
@@ -470,7 +486,7 @@ document.addEventListener('click',e=>{if(!S&&!e.target.closest('[data-a=login]')
 document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&['hw','ink'].includes(e.target.dataset?.a)){e.preventDefault();ACT[e.target.dataset.a](e.target.dataset.v,e.target)}});
 document.addEventListener('submit',e=>{e.preventDefault();SUBMIT[e.target.dataset.f](e.target.dataset.k)});
 document.addEventListener('input',e=>{if(!S)return;const t=e.target;if(t.dataset.cut&&S.draft.cut){S.draft.cut.l[+t.dataset.cut].t=t.value;return save()}if(t.dataset.wn){const x=S.wos[t.dataset.d]?.items[+t.dataset.wn];if(x){if(t.value.trim())x.note=t.value;else delete x.note}return save()}if(t.dataset.set)S.set[t.dataset.set]=t.value;else if(['find','quick','url','body','title','note','cm','src'].includes(t.id))S.draft[t.id]=t.value;if(t.id==='find')$('#mats').innerHTML=matList();save()});
-document.addEventListener('change',e=>{const to=e.target.dataset.to,l=[...e.target.files||[]];if(!to||!l.length)return;if(to==='photo')return addPhotos(l);if(to==='move'){e.target.value='';return addPics($('[data-pics]').dataset.pics,l)}if(to==='rest'){const v=e.target.dataset.id;sheet.close();Book.rest(v,l);return render()}pickScan(l);e.target.value=''});
+document.addEventListener('change',e=>{const to=e.target.dataset.to,l=[...e.target.files||[]];if(!to||!l.length)return;if(to==='photo')return addPhotos(l);if(to==='move'){e.target.value='';return addPics($('[data-pics]').dataset.pics,l)}if(to==='pack'){e.target.value='';return addPack(l[0])}if(to==='rest'){const v=e.target.dataset.id;sheet.close();Book.rest(v,l);return render()}pickScan(l);e.target.value=''});
 // 캡처한 화면 붙여넣기. 책 담기에서는 책 사진으로, 그 밖에는 메모로 받는다. 글이 함께 있으면(엑셀, 워드에서 복사) 글을 붙인다
 // 글은 입력 칸 밖에서 붙이면 책·글 담기의 글 칸으로 받는다
 document.addEventListener('paste',e=>{const d=e.clipboardData,l=[...d?.files||[]].filter(f=>f.type.startsWith('image/'));tx=(d?.getData('text/plain')||'').trim();if(!S||!l.length&&!tx||$('#cam')?.open)return;
