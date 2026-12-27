@@ -1,7 +1,7 @@
 // 요약노트에서 고른 카드 몇 장을 그리고, 카드마다 사지선다 문제를 낸다. 노트 내용은 개인 자료라 여기 두지 않고 저장소의 note: 줄에서 읽는다.
 // 노트 = {sub, from, b:[조각], cards?:[{id,t,lead,r:[줄 번호]}], d:{줄 번호:설명}}. lead는 카드 첫머리의 배경 설명, d는 줄마다 붙는 까닭·예시다. b는 내용 전부("더 보기"에서 본다)이고, 복습에는 카드에 고른 줄만 나온다. cards가 없으면 more가 붙지 않은 조각마다 한 장이다
 // 조각 종류: steps 순서나 단계, pairs 두 칸 표, table 세 칸 비교표, text 글, talk 말해 보는 답안[질문, 핵심어, 답], pick 고르기, fold 참고 글, exam 캔들 상황 연습
-// 글 속의 {말}은 카드에서 민트색으로 보이는 중요한 말(카드마다 3개까지), [말]은 색 없이 문제로만 나오는 말이다
+// 글 속의 {말}은 문제로 더 자주 나오는 중요한 말(카드마다 3개까지), [말]은 그 밖에 문제로 나오는 말이다. {말}이 외국어 표현이면 카드에서 민트색으로 보이고, 한글이 들어 있으면 색을 넣지 않는다
 // 말의 번호: 괄호 친 말은 `칸-순서`, 직접 형광 표시한 말은 `칸@시작-끝`. 조각의 id와 순서가 칸 이름이 되므로 바꾸면 복습 기록이 어긋난다
 // o = {말 번호:[틀린 선지 세 개, 가장 헷갈리는 것부터]}. 없으면 같은 노트의 다른 말로 채운다. 외국어 표현은 틀린 문법을 보고 외우지 않도록 늘 이렇게 한다
 const Note=(()=>{
@@ -16,8 +16,8 @@ const kept=new WeakMap(),once=(note,k,f)=>{let o=kept.get(note);if(!o)kept.set(n
 const flat=b=>b.type==='table'?b.g.flatMap((g,j)=>g.l.map((x,i)=>({x,i,j,g}))):b.type==='pick'||b.type==='exam'?[]:(b.l||[]).map((x,i)=>({x,i}));
 const PART={steps:['n','p','s'],pairs:['l',''],talk:['q','k',''],table:['n','a','b','c']};
 const rowsOf=note=>once(note,'rows',()=>[{id:'i',b:{type:'sub'},x:note.sub,i:0,c:['i']},...note.b.flatMap((b,n)=>flat(b).map(r=>{const id=b.type==='table'?`${b.id}${r.j}_${r.i}`:(b.id||'~'+n+'.')+r.i;return{...r,b,id,c:(PART[b.type]||['']).map(p=>id+p).concat(note.d?.[id]?id+'x':[])}}))]);
-// ── 카드 ── 한 장에 여섯 줄까지(답안은 하나), 노트마다 아홉 장까지. 자료의 흐름이 카드만으로 처음부터 끝까지 이어져야 하므로 줄을 너무 적게 자르지 않는다. cards가 없으면 중요한 말({말})이 있는 줄을 먼저 고른다
-const MOST=9,FIT={talk:1};
+// ── 카드 ── 한 장에 여섯 줄까지(답안은 넷), 노트마다 아홉 장까지. 자료의 흐름이 카드만으로 처음부터 끝까지 이어져야 하므로 줄을 너무 적게 자르지 않는다. cards가 없으면 중요한 말({말})이 있는 줄을 먼저 고른다
+const MOST=9,FIT={talk:4};
 const base=note=>once(note,'base',()=>{const all=rowsOf(note);
  if(note.cards)return note.cards.map(c=>({id:c.id,t:c.t,lead:c.lead&&c.id+'.lead',rows:c.r.map(id=>all.find(r=>r.id===id)).filter(Boolean)})).filter(c=>c.rows.length);
  return note.b.filter(b=>b.type!=='fold'&&!b.more&&flat(b).length).slice(0,MOST).map(b=>{const l=all.filter(r=>r.b===b),core=r=>r.c.some(id=>cells(note)[id]?.w.some(w=>w.core)),got=[...l.filter(core),...l.filter(r=>!core(r))].slice(0,FIT[b.type]||6);return{id:'k.'+b.id,t:b.t,lead:b.lead&&'k.'+b.id+'.lead',rows:l.filter(r=>got.includes(r))}})});
@@ -116,7 +116,7 @@ function hides(note,rv,card){const k=keys(note,rv,card),l=[...k.own,...k.mint];r
 function html(note,rv,card,o){
  const c=cells(note),spot={};
  const link=(s,n)=>s!=null&&o.vid?` <a class="at" href="https://youtu.be/${encodeURIComponent(o.vid)}?t=${+s}" target="_blank" rel="noopener" aria-label="${esc(n)} 영상 보기">${mm(+s)}</a>`:'';
- const read=!o.hide&&!o.done,mint=read&&card?keys(note,rv,card).mint:[],ik=read&&inks(note,rv);
+ const read=!o.hide&&!o.done,mint=read&&card?keys(note,rv,card).mint.filter(k=>{const p=place(note,k);return!/[가-힣]/.test(c[p.id].x.slice(p.a,p.b))}):[],ik=read&&inks(note,rv);
  if(!read)for(const k of o.done?Object.keys(o.done):hides(note,rv,card)){const p=place(note,k);if(p)(spot[p.id]||=[]).push({...p,k})}
  // 칸 하나의 글
  const M=id=>{const x=c[id]?.x;if(x==null)return'';let s='',i=0;
