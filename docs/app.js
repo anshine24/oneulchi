@@ -10,7 +10,7 @@ const when=d=>{const n=diff(d);return n<0?-n+'일 지남':n===0?'오늘':n===1?'
 const GAP=[1,3,7,14,30,60], KEY='oneulchi-local-1';
 const P={home:'M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z',book:'M12 6c-2-2-5-2-9-2v14c4 0 7 0 9 2 2-2 5-2 9-2V4c-4 0-7 0-9 2zM12 6v14',plus:'M12 4v16M4 12h16',
  gym:'M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z',memo:'M5 3h14v12l-6 6H5zM13 21v-6h6M9 8h6M9 12h3',gear:'M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M9 14v6',
- yt:'M3 5h18v14H3zM10 9l5 3-5 3z',pic:'M3 5h18v14H3zM3 16l5-5 5 5 3-3 5 4M16 9h.01',txt:'M5 3h14v18H5zM9 8h6M9 12h6M9 16h3',check:'M4 12l5 5L20 6',x:'M5 5l14 14M19 5L5 19',go:'M9 5l7 7-7 7'};
+ yt:'M3 5h18v14H3zM10 9l5 3-5 3z',pic:'M3 5h18v14H3zM3 16l5-5 5 5 3-3 5 4M16 9h.01',txt:'M5 3h14v18H5zM9 8h6M9 12h6M9 16h3',check:'M4 12l5 5L20 6',x:'M5 5l14 14M19 5L5 19',go:'M9 5l7 7-7 7',back:'M15 5l-7 7 7 7'};
 const ic=n=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
 
 // ── 상태 S와 저장 줄(rows) 사이의 변환 ──
@@ -147,24 +147,24 @@ learn(){return `<div class="w"><div class="top"><h1>자료</h1><button class="lk
  <input id="find" type="search" placeholder="제목으로 찾기" aria-label="제목으로 찾기" value="${esc(S.draft.find)}"><ul id="mats">${matList()}</ul></div>`},
 note(){
  const v=S.rev,m=S.mats.find(x=>x.id===v?.m),n=m&&S.notes[m.id];if(!n)return V.learn();
- const rv=S.rv[m.id]||Note.blank(),st=stat(m),rest=v.now?v.now.length-v.open.length:0,e=v.end;
+ if(v.end)return noteEnd(m,n,v.end);
+ const rv=S.rv[m.id]||Note.blank(),st=stat(m),l=cards(),at=Math.max(0,l.indexOf(v.p)),pg=l[at]??0,last=at===l.length-1;v.p=pg;
  if(!v.now&&!ex&&n.b.some(b=>b.type==='exam'))ex=Note.make();
- return `<div class="w nt"><div class="top"><h1>${esc(m.t)}</h1><button class="ic" data-a="go" data-v="today" aria-label="닫기">${ic('x')}</button></div>
- ${e?`<div class="card" id="res0" tabindex="-1"><h2>${e.n}개 중 ${e.n-e.miss}개를 떠올렸어요</h2><p>${e.miss?`몰랐던 말 ${e.miss}개는 내일 오답 복습에 나옵니다.`:'모두 떠올렸어요.'} 노트 전체는 ${when(rv.due)} 다시 봅니다.</p></div>`:''}
- ${Note.html(n,rv,v,{vid:m.vid,ex})}</div>
- <div class="foot"><div class="w">${v.now?`<p class="s">${rest?`${rest}개 남음. 누르면 열리고, 몰랐다면 한 번 더 누르세요.`:v.miss.length?`몰랐던 말 ${v.miss.length}개는 내일 오답 복습에 나와요.`:'모두 떠올렸어요.'}</p>${rest?'<button class="btn q" data-a="all">남은 말 모두 열기</button>':'<button class="btn" data-a="done1">복습 마치기</button>'}`
- :e&&left().length?`<button class="btn" data-a="review" data-v="${left()[0].id}">다음 노트 복습하기</button>`
- :e&&wrong().length?`<button class="btn" data-a="drill">오답 ${wrong().length}개 풀기</button>`
- :e?'<button class="btn" data-a="go" data-v="today">오늘 화면으로</button>'
- :st==='new'?`<p class="s">한 번 읽어 두면 내일부터 중요한 말을 가리고 복습합니다.</p><div class="row"><button class="btn q" data-a="read" data-v="${m.id}">다 읽었어요</button><button class="btn" data-a="review" data-v="${m.id}">지금 가려 보기</button></div>`
- :st==='ready'?`<p class="s">다음 복습 ${when(rv.due)}${rv.due>day()?'. 미리 해도 날짜는 바뀌지 않아요.':''}</p><button class="btn" data-a="review" data-v="${m.id}">지금 복습하기</button>`:''}</div></div>`},
+ const here=v.now?unopened(Note.pageKeys(n)[pg]).length:0,rest=v.now?unopened(v.now).length:0,pn=Note.pins(n,rv).length;
+ const main=v.now?(here?'<button class="btn q" data-a="all">이 카드 모두 열기</button>':!last?'<button class="btn" data-a="page" data-v="1">다음 카드</button>':rest?'<button class="btn" data-a="rest">안 연 카드로 가기</button>':'<button class="btn" data-a="done1">복습 마치기</button>')
+  :!last?'<button class="btn" data-a="page" data-v="1">다음 카드</button>':st==='new'?`<button class="btn" data-a="read" data-v="${m.id}">다 읽었어요</button>`:`<button class="btn" data-a="review" data-v="${m.id}">지금 복습하기</button>`;
+ return `<div class="bar"><i style="width:${(at+1)/l.length*100}%"></i></div><div class="w nt"><div class="top"><span class="s">${esc(m.t)} · ${at+1} / ${l.length}</span><button class="ic" data-a="go" data-v="today" aria-label="닫기">${ic('x')}</button></div>
+ <div class="pg">${Note.html(n,rv,v,{vid:m.vid,ex,page:pg})}</div></div>
+ <div class="foot"><div class="w">${v.now?`<p class="s">${here?`이 카드에 ${here}개 남음. 누르면 열리고, 몰랐다면 한 번 더 누르세요.`:v.miss.length?`몰랐던 말 ${v.miss.length}개는 내일 오답 복습에 나와요.`:rest?'이 카드는 다 열었어요.':'모두 떠올렸어요.'}</p>`
+  :`<div class="row sp"><p class="s">${pn?`고른 말 ${pn}개`:'중요한 말을 누르면 시험에 꼭 나와요.'}${st==='ready'?` · 다음 복습 ${when(rv.due)}`:''}</p>${st==='new'||!last?`<button class="lk" data-a="review" data-v="${m.id}">지금 복습</button>`:''}</div>`}
+ <div class="row"><button class="btn q pv" data-a="page" data-v="-1" aria-label="이전 카드" ${at?'':'disabled'}>${ic('back')}</button>${main}</div></div></div>`},
 drill(){
  const z=S.qz;if(!z)return V.today();if(z.i>=z.l.length)return drillEnd(z);
  const c=z.l[z.i],m=S.mats.find(x=>x.id===c.m),q=Note.ask(S.notes[c.m],c.k),p=z.pick,ans=p!=null,x=S.rv[c.m]?.no?.[c.k];
  return `<div class="bar"><i style="width:${(z.i+(ans?1:0))/z.l.length*100}%"></i></div><div class="w"><div class="top"><span class="s">오답 복습 ${z.i+1} / ${z.l.length} · ${esc(m.t)}</span><button class="ic" data-a="go" data-v="today" aria-label="잠시 멈추기">${ic('x')}</button></div>
  ${q.h?`<p class="s">${q.h}</p>`:''}<p class="qt">${ans?q.full:q.t}</p>
  <div class="ops">${z.o.filter(k=>k<q.o.length).map((k,n)=>ans?`<div class="op ${k===0?'ok':k===p?'no':''}"><b>${n+1}</b><span>${q.o[k]}</span>${k===0?'<em>정답</em>':k===p?'<em>내 답</em>':''}</div>`:`<button class="op" data-a="pick" data-v="${k}"><b>${n+1}</b><span>${q.o[k]}</span></button>`).join('')}</div>
- ${ans?`<div class="res" id="res1" tabindex="-1"><h2>${p===0?'맞았어요':p<0?'이번에 알아가요':'틀렸어요'}</h2><p>${x?`${when(x.due)} 한 번 더 나와요.`:'두 번 이어서 맞혀서 오답 복습에서 뺐어요. 다음 노트 복습에서 다시 가려요.'}</p>${q.sec!=null&&m.vid?`<a class="lk" href="https://youtu.be/${encodeURIComponent(m.vid)}?t=${+q.sec}" target="_blank" rel="noopener">영상 ${Note.mm(+q.sec)} 열기</a>`:''}</div>`:''}</div>
+ ${ans?`<div class="res" id="res1" tabindex="-1"><h2>${p===0?'맞았어요':p<0?'이번에 알아가요':'틀렸어요'}</h2><p>${x?`${when(x.due)} 한 번 더 나와요.`:'두 번 이어서 맞혀서 오답 복습에서 뺐어요.'}</p>${q.sec!=null&&m.vid?`<a class="lk" href="https://youtu.be/${encodeURIComponent(m.vid)}?t=${+q.sec}" target="_blank" rel="noopener">영상 ${Note.mm(+q.sec)} 열기</a>`:''}</div>`:''}</div>
  <div class="foot"><div class="w">${ans?`<button class="btn" data-a="next">${z.i+1<z.l.length?'다음':'결과 보기'}</button>`:'<button class="btn q" data-a="pick" data-v="-1">모르겠음</button>'}</div></div>`},
 workout(){
  const[a,b]=woProg(),w=W();
@@ -210,6 +210,15 @@ async function freshPics(){
  try{const l=await store.signPages(old.flatMap(n=>S.pics[n].l.map(p=>p.p))),u=Object.fromEntries(l.map(p=>[p.p,p]));if(!S)return;
   for(const n of old)if(S.pics[n]?.l.every(p=>u[p.p]))S.pics[n]={at:Date.now(),l:S.pics[n].l.map(p=>u[p.p])};save();render()}catch{}finally{setTimeout(()=>signing=false,60000)}}
 const past=()=>allWos(S).filter(w=>w!==W()&&didIt(w)).sort((a,b)=>a.d<b.d?1:-1).slice(0,10);
+// 지금 넘겨 볼 카드의 번호. 복습할 때는 가린 말이 있는 카드만 나온다
+const cards=()=>{const v=S.rev,k=Note.pageKeys(S.notes[v.m]);return k.map((x,i)=>i).filter(i=>!v.now||k[i].some(x=>v.now.includes(x)))};
+const unopened=l=>l.filter(k=>S.rev.now.includes(k)&&!S.rev.open.includes(k));
+function noteEnd(m,n,e){
+ const row=k=>{const q=Note.ask(n,k);return q?`<li style="padding-block:14px">${q.h?`<small>${q.h}</small>`:''}<p>${q.full}</p></li>`:''};
+ return `<div class="w"><div class="top"><h1>${e.n}개 중 ${e.n-e.miss}개를 떠올렸어요</h1><button class="ic" data-a="go" data-v="today" aria-label="닫기">${ic('x')}</button></div>
+ <p id="res0" tabindex="-1">${esc(m.t)} 전체는 ${when(S.rv[m.id].due)} 다시 봅니다.${e.pin?` 고른 말 ${e.pin}개와 무작위 ${e.n-e.pin}개가 나왔어요.`:''}</p><button class="lk" data-a="note" data-v="${m.id}">노트 보고 중요한 말 고르기</button>
+ ${e.no?.length?`<section class="sec"><h2>내일 오답 복습에 나올 말</h2><ul>${e.no.map(row).join('')}</ul></section>`:''}</div>
+ <div class="foot"><div class="w">${left().length?`<button class="btn" data-a="review" data-v="${left()[0].id}">다음 노트 복습하기</button>`:wrong().length?`<button class="btn" data-a="drill">오답 ${wrong().length}개 풀기</button>`:'<button class="btn" data-a="go" data-v="today">오늘 화면으로</button>'}</div></div>`}
 function drillEnd(z){
  const bad=z.l.filter((c,i)=>z.log[i]!==0),row=c=>{const q=Note.ask(S.notes[c.m]||{b:[]},c.k);return q?`<li style="padding-block:14px"><small>${q.h||esc(S.mats.find(m=>m.id===c.m)?.t)}</small><p>${q.full}</p></li>`:''};
  return `<div class="w"><div class="top"><h1>${z.l.length}개 중 ${z.l.length-bad.length}개를 맞혔어요</h1><button class="ic" data-a="finish" aria-label="닫기">${ic('x')}</button></div>${bad.length?`<section class="sec"><h2>내일 다시 나올 말</h2><ul>${bad.map(row).join('')}</ul></section>`:''}</div><div class="foot"><div class="w"><button class="btn" data-a="finish">오늘 화면으로</button></div></div>`}
@@ -259,15 +268,19 @@ function addSheet(k){const d=S.draft;
 const ACT={
  go:v=>go(v),close:()=>sheet.close(),undo:()=>{const u=undo;toastEl.className='';u&&u()},
  busy(){S.busyOn=isBusy()?null:day();render()},
- note(v){sheet.open&&sheet.close();if(S.rev?.m!==v||!S.rev.now)S.rev={m:v,now:null};ex=null;go('note')},
+ note(v){sheet.open&&sheet.close();if(S.rev?.m!==v||!S.rev.now)S.rev={m:v,now:null,p:0};ex=null;go('note')},
  read(v){firstRead(v);toast('내일부터 복습에 나옵니다');go('today')},
  review(v){sheet.open&&sheet.close();const m=S.mats.find(x=>x.id===v);if(stat(m)==='new')firstRead(v);
-  const rv=rvOf(v);S.rev={m:v,now:Note.plan(S.notes[v],rv),open:[],miss:[]};cur='';go('note')},
+  const rv=rvOf(v);S.rev={m:v,now:Note.plan(S.notes[v],rv),pin:Note.pins(S.notes[v],rv).length,open:[],miss:[]};S.rev.p=cards()[0];cur='';go('note')},
  // 가린 말은 누르면 열리고, 한 번 더 누르면 모르는 말로 표시된다
  word(k){const v=S.rev;if(!v.open.includes(k))v.open.push(k);else v.miss=v.miss.includes(k)?v.miss.filter(x=>x!==k):[...v.miss,k];render()},
  // 말해 보는 답안은 핵심 표현이 모두 한꺼번에 열린다
  answer(id){const v=S.rev;v.open.push(...v.now.filter(k=>k.slice(0,k.lastIndexOf('-'))===id&&!v.open.includes(k)));render()},
- all(){S.rev.open=[...S.rev.now];render();$('.foot .btn')?.focus({preventScroll:true})},
+ all(){const v=S.rev;v.open.push(...unopened(Note.pageKeys(S.notes[v.m])[v.p]));render();$('.foot .btn')?.focus({preventScroll:true})},
+ pin(k){const v=S.rev;Note.pin(S.notes[v.m],rvOf(v.m),k);render()},
+ // 카드를 앞뒤로 넘긴다
+ page(d){const l=cards(),p=l[Math.max(0,l.indexOf(S.rev.p))+ +d];if(p==null)return;S.rev.p=p;cur='';render()},
+ rest(){const v=S.rev,k=Note.pageKeys(S.notes[v.m]);v.p=cards().find(i=>unopened(k[i]).length);cur='';render()},
  done1(){const v=S.rev,rv=rvOf(v.m),n=v.now.length,miss=v.miss.length;
   // 정한 날보다 먼저 한 복습은 날짜를 그대로 두고 몰랐던 말만 표시한다
   const early=rv.due>day();
@@ -279,7 +292,7 @@ const ACT={
   rv.no||={};v.now.forEach(k=>delete rv.no[k]);v.miss.forEach(k=>rv.no[k]={s:0,due:day(1)});
   // 나중에 간격을 빈칸마다 따로 계산할 수 있도록 떠올린 말(ok)과 몰랐던 말(no)의 번호를 날짜별로 남긴다
   (S.logs[day()]||(S.logs[day()]={a:[]})).a.push({k:'n'+Date.now(),id:v.m,r:early?'early':'note',n,miss,ok:v.now.filter(k=>!v.miss.includes(k)),no:v.miss});
-  S.rev={m:v.m,now:null,end:{n,miss}};ex=null;cur='';render();$('#res0')?.focus({preventScroll:true})},
+  S.rev={m:v.m,now:null,end:{n,miss,no:v.miss,pin:v.pin}};ex=null;cur='';render();$('#res0')?.focus({preventScroll:true})},
  drill(){if(!qlive()){const l=shuffle(wrong());if(!l.length)return;S.qz={l,i:0,pick:null,log:[],o:shuffle([0,1,2,3])}}
   // 하던 사이에 자료나 노트가 바뀌어 낼 수 없는 문제는 건너뛴다
   const z=S.qz,ok=c=>S.mats.some(m=>m.id===c.m)&&S.notes[c.m]&&Note.ask(S.notes[c.m],c.k);z.l=z.l.filter((c,i)=>i<z.i||ok(c));cur='';go(z.i<z.l.length?'drill':'today')},
@@ -429,6 +442,11 @@ document.addEventListener('paste',e=>{const d=e.clipboardData,l=[...d?.files||[]
  if(tx){if(e.target.closest?.('input,textarea')||k!=='new'&&k!=='pic')return;e.preventDefault();const vid=tx.length<200&&Intake.vid(tx);
   if(vid){S.draft.url=tx;return ACT.add('yt')}S.draft.src=[S.draft.src,tx].filter(Boolean).join('\n');save();return ACT.add('pic')}
  if(k==='new'){e.preventDefault();ACT.add('txt');pickScan(l)}else if(k==='txt'){e.preventDefault();pickScan(l)}else if(k==='pic'){e.preventDefault();if(sending)return toast('사진을 올리는 중이에요');addPhotos(l)}});
+// 노트 카드는 옆으로 밀거나 화살표 키로도 넘긴다. 화면 가장자리에서 시작한 밀기는 휴대폰의 뒤로 가기라 건드리지 않는다
+let tx=null;
+main.addEventListener('touchstart',e=>{const t=e.touches[0];tx=S&&cur==='note'&&!S.rev.end&&e.touches.length===1&&t.clientX>24&&t.clientX<innerWidth-24?[t.clientX,t.clientY]:null},{passive:true});
+main.addEventListener('touchend',e=>{if(!tx)return;const t=e.changedTouches[0],x=t.clientX-tx[0],y=t.clientY-tx[1];tx=null;if(Math.abs(x)>60&&Math.abs(x)>2*Math.abs(y))ACT.page(x<0?1:-1)},{passive:true});
+document.addEventListener('keydown',e=>{if(S&&cur==='note'&&!S.rev.end&&!sheet.open&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&/^Arrow(Left|Right)$/.test(e.key))ACT.page(e.key==='ArrowRight'?1:-1)});
 sheet.addEventListener('close',()=>document.body.append(toastEl));
 addEventListener('hashchange',()=>{sheet.open&&sheet.close();render()});
 render();

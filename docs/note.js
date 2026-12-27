@@ -5,11 +5,20 @@
 // 글 속의 {말}은 1~2번째 복습부터, [말]은 2~3번째 복습부터 가린다. 조각의 id와 순서가 말의 번호가 되므로 바꾸면 복습 기록이 어긋난다
 const Note=(()=>{
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),RE=/\{(.+?)\}|\[(.+?)\]/g;
+// esc를 거친 글을 원래 글로 되돌린다
+const raw=s=>s.replace(/&#(\d+);/g,(_,n)=>String.fromCharCode(n));
 const mm=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
 // 이어서 맞힌 횟수에 따라 몇 번 뒤의 복습에서 다시 가릴지. 모르면 바로 다음에 또 가린다.
 // 복습 날짜 자체가 점점 멀어지므로 길어도 세 번에 한 번은 가린다
 const SKIP=[1,2,2,3];
-const blank=()=>({round:1,rec:{},s:0,due:null,fix:[],no:{}});
+const blank=()=>({round:1,rec:{},s:0,due:null,fix:[],no:{},pin:{}});
+
+// 노트를 소제목마다 한 장의 카드로 나눈다. 고르기(pick)는 표시할 순서(steps) 카드에 붙이고, 접힌 글(fold)은 마지막 한 장에 모은다
+function pages(note){
+ const l=[],end=[];for(const b of note.b){if(b.type==='fold')end.push(b);else{const to=b.type==='pick'&&l.find(x=>x[0].type==='steps');to?to.push(b):l.push([b])}}
+ if(end.length)l.push(end);return l.length?l:[[]]}
+// 카드마다 들어 있는 말의 번호. 맨 위 한 줄(sub)은 첫 카드에 있다
+const pageKeys=note=>pages(note).map((only,i)=>{const l=[];body(note,(id,t)=>{let n=0;for(const _ of String(t??'').matchAll(RE))l.push(id+'-'+n++);return''},{fix:[],only,top:!i});return l});
 
 // M(번호, 글, 묶음)이 가릴 말을 처리한다. 묶음이 참인 말은 목록째 외우는 말이다
 function body(note,M,o){
@@ -24,17 +33,29 @@ function body(note,M,o){
   text:b=>(b.l||[]).map((x,i)=>`<p class="ln">${M(b.id+i,x)}</p>`).join(''),
   pick:b=>`<div class="chips ${b.tone}">${b.l.map((x,i)=>`<button data-a="fix" data-v="${i}" id="fix${i}" aria-pressed="${o.fix.includes(i)}">${esc(x[0])}</button>`).join('')}</div>`,
   exam:b=>o.now?`<p class="s">${esc(b.hide)}</p>`:o.ex?exam(b,o.ex):''};
- return `<p class="sub">${M('i',note.sub)}</p>`+note.b.map(b=>b.type==='fold'?`<section><details><summary>${esc(b.t)}</summary>${b.l.map(x=>`<p>${esc(x)}</p>`).join('')}</details></section>`
-  :`<section><h2>${esc(b.t)}${link(b.sec,b.t)}</h2>${(B[b.type]||B.text)(b)}</section>`).join('')+(note.from?`<p class="s from">${esc(note.from)}</p>`:'')}
+ return (!o.only||o.top?`<p class="sub">${M('i',note.sub)}</p>`:'')+(o.only||note.b).map(b=>b.type==='fold'?`<section><h2>${esc(b.t)}</h2>${b.l.map(x=>`<p class="ln">${esc(x)}</p>`).join('')}</section>`
+  :`<section><h2>${esc(b.t)}${link(b.sec,b.t)}</h2>${(B[b.type]||B.text)(b)}</section>`).join('')+(note.from&&o.last?`<p class="s from">${esc(note.from)}</p>`:'')}
 
 // 노트에 있는 가릴 말 전부. first는 처음 가릴 복습 차례
 function words(note){
  const l=[],cnt={},lead=Object.values(cells(note)).reduce((n,c)=>n+(c.row?0:[...String(c.t??'').matchAll(RE)].filter(m=>m[1]).length),0)>36?3:2;let rows=0; // 외울 말이 아주 많으면 외국어 표현은 세 번에, 한국어로 된 요령은 두 번에 나눠 처음 가린다
- body(note,(id,t,g)=>{let n=0;const row=g==='row',at=row&&2+rows++%2;for(const m of String(t??'').matchAll(RE)){const core=!!m[1],w=m[1]||m[2],part=lead===3&&/[가-힣]/.test(w)?2:lead,c=core?'c'+part:'n';cnt[c]=(cnt[c]||0)+1;l.push({k:id+'-'+n++,g:g===true,row:row?id:'',first:note.once||g===true?1:row?at:core?1+(cnt[c]-1)%part:2+(cnt[c]+1)%2})}return''},{fix:[]});
+ body(note,(id,t,g)=>{let n=0;const row=g==='row',at=row&&2+rows++%2;for(const m of String(t??'').matchAll(RE)){const core=!!m[1],w=m[1]||m[2],part=lead===3&&/[가-힣]/.test(w)?2:lead,c=core?'c'+part:'n';cnt[c]=(cnt[c]||0)+1;l.push({k:id+'-'+n++,w,g:g===true,row:row?id:'',first:note.once||g===true?1:row?at:core?1+(cnt[c]-1)%part:2+(cnt[c]+1)%2})}return''},{fix:[]});
  return l}
 // 이번 복습에 가릴 말. 목록째 외우는 말은 하나라도 차례가 되면 모두 함께 가린다
 function ready(l,rv){const d=w=>(rv.rec[w.k]?.n??w.first)<=rv.round,g=l.some(w=>w.g&&d(w)),rows=new Set(l.filter(d).map(w=>w.row));return l.filter(w=>d(w)||(w.g&&g)||(w.row&&rows.has(w.row)))}
-function plan(note,rv){const l=words(note),p=ready(l,rv);return(p.length?p:l).map(w=>w.k)}
+// 고른 말. 노트를 다시 만들어 그 자리의 말이 달라졌으면 고르지 않은 것으로 본다
+const pins=(note,rv)=>words(note).filter(w=>rv.pin?.[w.k]===w.w);
+// 고른 말이 있으면 고른 말 전부와 나머지에서 무작위로 뽑은 말(고른 수의 절반, 3~8개)을 낸다. 아직 처음 나올 차례가 안 된 말은 무작위로 뽑지 않는다.
+// 고른 말이 없으면 정해진 차례대로 낸다. 한꺼번에 열리는 답안(row)은 늘 함께 낸다
+function plan(note,rv){
+ const l=words(note),p=pins(note,rv);if(!p.length){const d=ready(l,rv);return(d.length?d:l).map(w=>w.k)}
+ const got=new Set(p.map(w=>w.row||w.k)),pool=[...new Set(l.filter(w=>w.first<=rv.round&&!got.has(w.row||w.k)).map(w=>w.row||w.k))];
+ for(let n=Math.max(3,Math.min(8,Math.round(got.size/2)));n>0&&pool.length;n--)got.add(pool.splice(rnd(pool.length),1)[0]);
+ return l.filter(w=>got.has(w.row||w.k)).map(w=>w.k)}
+// 고르거나 고르기를 푼다. 답안은 한꺼번에 열리므로 함께 고른다
+function pin(note,rv,k){
+ const l=words(note),x=l.find(w=>w.k===k),on=rv.pin?.[k]===x.w;rv.pin={...rv.pin};
+ for(const w of l)if(w.k===k||(x.row&&w.row===x.row)){if(on)delete rv.pin[w.k];else rv.pin[w.k]=w.w}}
 // 복습을 마친 결과를 말마다 적고 다음 차례로 넘긴다. 다음에 가릴 말이 하나도 없으면 차례를 앞당긴다
 function commit(note,rv,now,miss){
  for(const k of now){const c=miss.includes(k)?0:(rv.rec[k]?.c||0)+1;rv.rec[k]={c,n:rv.round+SKIP[Math.min(c,3)]}}
@@ -66,11 +87,13 @@ function ask(note,k){
  const t=fill(()=>gap).replace(/(<\/span>)(이라고|라고|으로|로|[은는이가을를과와])(?=[\s.,]|$)/,(_,a,b)=>a+J[b]);
  return{h:esc(c.h),t,full:fill(x=>`<span class="k">${x}</span>`),o:[w,...o].map(esc),sec:c.sec}}
 
-const html=(note,rv,rev,o)=>body(note,(id,t)=>{let n=0;return esc(t).replace(RE,(_,a,b)=>{
+// o.page 카드 한 장을 그린다. 읽을 때는 말을 눌러 고르고, 복습할 때는 눌러 연다
+const html=(note,rv,rev,o)=>{const all=pages(note);return body(note,(id,t)=>{let n=0;return esc(t).replace(RE,(_,a,b)=>{
  const k=id+'-'+n++,w=a||b,bad=rv.rec[k]?.c===0;
- if(!rev?.now?.includes(k))return `<span class="k ${bad?'miss':''}">${w}</span>`;
+ if(!rev?.now)return `<button class="k pk" id="k-${k}" data-a="pin" data-v="${k}" aria-pressed="${rv.pin?.[k]===raw(w)}">${w}</button>`;
+ if(!rev.now.includes(k))return `<span class="k ${bad?'miss':''}">${w}</span>`;
  const on=rev.open.includes(k),no=rev.miss.includes(k);
- return `<button class="k ${on?(no?'no':'on'):'hid'+(bad?' again':'')}" id="k-${k}" data-a="word" data-v="${k}" aria-label="${on?w+(no?', 모르는 말로 표시함':''):'가린 말 열기'+(bad?', 지난번에 몰랐던 말':'')}">${w}</button>`})},{...o,fix:rv.fix||[],now:rev?.now,open:rev?.open||[]});
+ return `<button class="k ${on?(no?'no':'on'):'hid'+(bad?' again':'')}" id="k-${k}" data-a="word" data-v="${k}" aria-label="${on?w+(no?', 모르는 말로 표시함':''):'가린 말 열기'+(bad?', 지난번에 몰랐던 말':'')}">${w}</button>`})},{...o,fix:rv.fix||[],now:rev?.now,open:rev?.open||[],only:all[o.page],top:!o.page,last:o.page===all.length-1})};
 
 // ── 캔들 상황 연습. d 방향(1 위, -1 아래), g 방향 신호, tail 꼬리 방향, band 닿은 밴드 수 ──
 const rnd=n=>Math.floor(Math.random()*n);
@@ -90,5 +113,5 @@ function exam(b,q){
  return `<div class="ex"><ul>${b.rows.map((x,i)=>`<li><span>${esc(x[0])}</span><b class="${r?(q.g[i]===q.d?'ok':'ng'):''}">${esc(q.g[i]>0?x[1]:x[2])}</b></li>`).join('')}</ul>${pic(b,q)}${r
   ?`<h3 id="res" tabindex="-1">${q.ans===r.go?'맞았어요':'다시 볼게요'}: ${esc(b.res[r.go>0?0:r.go<0?1:2])}</h3><p>${r.why}</p><button class="btn q" data-a="more" id="more">다른 상황 보기</button>`
   :`<p class="s">${esc(b.ask)}</p><div class="feel">${b.btn.map((x,i)=>`<button class="btn q" data-a="ans" data-v="${[1,-1,0][i]}">${esc(x)}</button>`).join('')}</div>`}</div>`}
-return{blank,words,plan,commit,html,make,ask,mm};
+return{blank,words,plan,commit,html,make,ask,mm,pages,pageKeys,pins,pin};
 })();
