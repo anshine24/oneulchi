@@ -3,7 +3,7 @@ import json, re, unicodedata
 
 S = {"type": "string"}
 ITEM = {"type": "object", "additionalProperties": False, "required": ["q"], "properties": {
-    "n": S, "p": S, "s": S, "a": S, "b": S, "c": S, "k": S, "q": {"type": "string", "description": "근거가 되는 자료 원문. 글자 그대로"},
+    "n": S, "p": S, "s": S, "a": S, "b": S, "c": S, "k": S, "x": {"type": "string", "description": "이해를 돕는 까닭, 맥락, 예시. 한두 문장"}, "q": {"type": "string", "description": "근거가 되는 자료 원문. 글자 그대로"},
     "blanks": {"type": "array", "description": "이 항목의 빈칸마다 하나", "items": {"type": "object", "additionalProperties": False, "required": ["a", "wrong"], "properties": {
         "a": {"type": "string", "description": "빈칸 말 그대로, 괄호 없이"}, "wrong": {"type": "array", "minItems": 3, "maxItems": 3, "items": S}}}}}}
 SCHEMA = {"type": "object", "additionalProperties": False, "required": ["goal", "kind", "sub", "blocks"], "properties": {
@@ -15,10 +15,12 @@ SCHEMA = {"type": "object", "additionalProperties": False, "required": ["goal", 
         "items": {"type": "array", "items": ITEM},
         "head": {"type": "array", "items": S, "minItems": 3, "maxItems": 3},
         "groups": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["t", "items"], "properties": {"t": S, "items": {"type": "array", "items": ITEM}}}},
+        "lead": {"type": "string", "description": "카드 첫머리의 배경 설명 한두 문장"},
         "more": {"type": "boolean", "description": "true면 카드가 아니라 더 보기에만 나온다"},
         "tone": {"enum": ["fix", "here"]},
         "choices": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["t", "step"], "properties": {"t": S, "step": {"type": "integer", "description": "steps 항목 번호, 1부터"}}}}}}}}}
-FIELDS = {"talk": "nkp", "steps": "nps", "pairs": "np", "table": "nabc", "text": "p", "fold": "p"}
+FIELDS = {"talk": "nkpx", "steps": "nps", "pairs": "npx", "table": "nabc", "text": "px", "fold": "p"}
+WHY = {"steps": "s", "table": "c", "pairs": "x", "talk": "x"}  # 항목마다 설명을 적는 칸
 NEED = {"talk": "nkp", "steps": "np", "pairs": "np", "table": "nab", "text": "p", "fold": "p"}
 # 빈칸을 둘 수 있는 곳
 BLANK = {"talk": "p", "steps": "ps", "pairs": "p", "table": "nabc", "text": "p", "fold": ""}
@@ -69,7 +71,7 @@ def build(raw, src):
     clean = lambda s: " ".join(str(s or "").replace("<", "〈").replace(">", "〉").split())
     if RE.search(raw["sub"]):
         bad.append("sub에는 빈칸을 두지 않습니다.")
-    opts = {}
+    opts, why = {}, {}
     steps = None  # pick이 가리킬 첫 steps의 (예전 번호 → 새 번호)
 
     def items(b, where, l):
@@ -131,13 +133,25 @@ def build(raw, src):
         if len(l) > top:
             bad.append(f"'{b['t']}': 카드 한 장에 {len(l)}항목입니다. {top}항목까지만 남기고 나머지는 more 조각으로 옮기세요.")
         marks = [m for x in l for k in BLANK[b["type"]] for m in RE.findall(str(x.get(k) or ""))]
+        if not b.get("lead"):
+            bad.append(f"'{b['t']}': 카드 첫머리의 배경 설명(lead)을 한두 문장으로 적으세요.")
+        for n, x in enumerate(l):
+            k = WHY.get(b["type"])
+            if k and not x.get(k):
+                bad.append(f"'{b['t']}' {n + 1}번째 항목: {k}에 까닭, 맥락, 예시 가운데 하나를 적으세요.")
+            # 문제를 풀면 그 항목의 설명이 보이므로, 같은 카드의 다른 답이 들어 있으면 안 된다
+            for y in l:
+                if y is not x:
+                    for a, c in (m for f in BLANK[b["type"]] for m in RE.findall(str(y.get(f) or ""))):
+                        if len(norm(a or c)) >= 2 and norm(a or c) in norm(RE.sub(" ", str(x.get(k or "x") or ""))):
+                            bad.append(f"'{b['t']}' {n + 1}번째 항목: 설명에 같은 카드의 다른 답 '{a or c}'이 보입니다. 다른 말로 쓰세요.")
         if not marks:
             bad.append(f"'{b['t']}': 카드에 빈칸이 없습니다. 가장 중요한 말에 빈칸을 두세요.")
         if sum(bool(a) for a, _ in marks) > 3:
             bad.append(f"'{b['t']}': {{말}}은 카드마다 2~3개만 씁니다. 덜 중요한 것은 [말]로 바꾸거나 빈칸을 없애세요.")
 
     for b in raw["blocks"]:
-        more = {"more": True} if b.get("more") else {}
+        more = {"more": True} if b.get("more") else {"lead": re.sub(r"[{}\[\]]", "", clean(b["lead"]))} if b.get("lead") else {}
         ty, bid = b["type"], IDS[len(out)]
         where = f"'{b['t']}'"
         sec = lambda at: {"sec": at} if src["unit"] == "sec" else {}
@@ -164,6 +178,8 @@ def build(raw, src):
             continue
         for i, (_, _, at, q, wrong) in enumerate(k):
             evid[f"{bid}{i}"] = [at, q]
+            if k[i][1].get("x"):
+                why[f"{bid}{i}"] = k[i][1]["x"]
             opts.update({f"{bid}{i}{f if ty == 'steps' else ''}-{n}": o for (f, n), o in wrong.items()})
         o = {"type": ty, "id": bid, "t": clean(b["t"]), **more}
         if ty == "steps":
@@ -200,7 +216,7 @@ def build(raw, src):
             bad.append(f"빈칸 '{w}'의 답이 노트의 다른 곳에 그대로 보입니다. 다른 말로 바꾸거나 빈칸을 옮기세요.")
     if not words:
         bad.append("빈칸이 하나도 없습니다.")
-    note = {"sub": re.sub(r"[{}\[\]]", "", clean(raw["sub"])), "from": src["from"], "b": final, "o": opts, "ev": evid}
+    note = {"sub": re.sub(r"[{}\[\]]", "", clean(raw["sub"])), "from": src["from"], "b": final, "d": why, "o": opts, "ev": evid}
     if not words or lost * 3 > total or len(json.dumps(note, ensure_ascii=False).encode()) > 200_000:
         note = None
     return note, bad

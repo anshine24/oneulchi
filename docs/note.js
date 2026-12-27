@@ -1,5 +1,5 @@
 // 요약노트에서 고른 카드 몇 장을 그리고, 카드마다 사지선다 문제를 낸다. 노트 내용은 개인 자료라 여기 두지 않고 저장소의 note: 줄에서 읽는다.
-// 노트 = {sub, from, b:[조각], cards?:[{id,t,r:[줄 번호]}]}. b는 내용 전부("더 보기"에서 본다)이고, 복습에는 카드에 고른 줄만 나온다. cards가 없으면 more가 붙지 않은 조각마다 한 장이다
+// 노트 = {sub, from, b:[조각], cards?:[{id,t,lead,r:[줄 번호]}], d:{줄 번호:설명}}. lead는 카드 첫머리의 배경 설명, d는 줄마다 붙는 까닭·예시다. b는 내용 전부("더 보기"에서 본다)이고, 복습에는 카드에 고른 줄만 나온다. cards가 없으면 more가 붙지 않은 조각마다 한 장이다
 // 조각 종류: steps 순서나 단계, pairs 두 칸 표, table 세 칸 비교표, text 글, talk 말해 보는 답안[질문, 핵심어, 답], pick 고르기, fold 참고 글, exam 캔들 상황 연습
 // 글 속의 {말}은 카드에서 민트색으로 보이는 중요한 말(카드마다 3개까지), [말]은 색 없이 문제로만 나오는 말이다
 // 말의 번호: 괄호 친 말은 `칸-순서`, 직접 형광 표시한 말은 `칸@시작-끝`. 조각의 id와 순서가 칸 이름이 되므로 바꾸면 복습 기록이 어긋난다
@@ -15,12 +15,12 @@ const kept=new WeakMap(),once=(note,k,f)=>{let o=kept.get(note);if(!o)kept.set(n
 // ── 줄 ── 노트의 내용은 줄(항목)로 이루어진다. {id 줄 번호, b 조각, x 항목, i 순서, g·j 표의 묶음, c:[칸 이름]}
 const flat=b=>b.type==='table'?b.g.flatMap((g,j)=>g.l.map((x,i)=>({x,i,j,g}))):b.type==='pick'||b.type==='exam'?[]:(b.l||[]).map((x,i)=>({x,i}));
 const PART={steps:['n','p','s'],pairs:['l',''],talk:['q','k',''],table:['n','a','b','c']};
-const rowsOf=note=>once(note,'rows',()=>[{id:'i',b:{type:'sub'},x:note.sub,i:0,c:['i']},...note.b.flatMap((b,n)=>flat(b).map(r=>{const id=b.type==='table'?`${b.id}${r.j}_${r.i}`:(b.id||'~'+n+'.')+r.i;return{...r,b,id,c:(PART[b.type]||['']).map(p=>id+p)}}))]);
+const rowsOf=note=>once(note,'rows',()=>[{id:'i',b:{type:'sub'},x:note.sub,i:0,c:['i']},...note.b.flatMap((b,n)=>flat(b).map(r=>{const id=b.type==='table'?`${b.id}${r.j}_${r.i}`:(b.id||'~'+n+'.')+r.i;return{...r,b,id,c:(PART[b.type]||['']).map(p=>id+p).concat(note.d?.[id]?id+'x':[])}}))]);
 // ── 카드 ── 한 장에 서너 줄까지, 노트마다 일곱 장까지. cards가 없으면 중요한 말({말})이 있는 줄을 먼저 고른다
 const MOST=7,FIT={table:4,talk:1};
 const base=note=>once(note,'base',()=>{const all=rowsOf(note);
- if(note.cards)return note.cards.map(c=>({id:c.id,t:c.t,rows:c.r.map(id=>all.find(r=>r.id===id)).filter(Boolean)})).filter(c=>c.rows.length);
- return note.b.filter(b=>b.type!=='fold'&&!b.more&&flat(b).length).slice(0,MOST).map(b=>{const l=all.filter(r=>r.b===b),core=r=>r.c.some(id=>cells(note)[id]?.w.some(w=>w.core)),got=[...l.filter(core),...l.filter(r=>!core(r))].slice(0,FIT[b.type]||3);return{id:'k.'+b.id,t:b.t,rows:l.filter(r=>got.includes(r))}})});
+ if(note.cards)return note.cards.map(c=>({id:c.id,t:c.t,lead:c.lead&&c.id+'.lead',rows:c.r.map(id=>all.find(r=>r.id===id)).filter(Boolean)})).filter(c=>c.rows.length);
+ return note.b.filter(b=>b.type!=='fold'&&!b.more&&flat(b).length).slice(0,MOST).map(b=>{const l=all.filter(r=>r.b===b),core=r=>r.c.some(id=>cells(note)[id]?.w.some(w=>w.core)),got=[...l.filter(core),...l.filter(r=>!core(r))].slice(0,FIT[b.type]||3);return{id:'k.'+b.id,t:b.t,lead:b.lead&&'k.'+b.id+'.lead',rows:l.filter(r=>got.includes(r))}})});
 // "더 보기"에서 형광 표시한 줄은 세 줄씩 묶어 카드로 더한다
 function cards(note,rv){const l=base(note),on=inks(note,rv),x=rowsOf(note).filter(r=>r.c.some(id=>on[id])&&!l.some(c=>c.rows.includes(r))),o=[];
  for(let i=0;i<x.length;i+=3)o.push({id:'more.'+i/3,t:'더 보기에서 고른 것',rows:x.slice(i,i+3),extra:true});return[...l,...o]}
@@ -32,7 +32,9 @@ function parse(t,plain){t=String(t??'');if(plain)return{x:t,w:[]};let x='',i=0;c
 const bare=t=>parse(t).x;
 const cells=note=>once(note,'cells',()=>{
  const c={},put=(id,t,o,plain)=>{if(t)c[id]={...o,...parse(t,plain)}};
- for(const{id,b,x,i,j,g}of rowsOf(note)){const o={h:b.t,sec:x?.sec};
+ for(const k of note.cards||[])put(k.id+'.lead',k.lead,{h:k.t},1);
+ for(const b of note.b)if(b.id&&!note.cards)put('k.'+b.id+'.lead',b.lead,{h:b.t},1);
+ for(const{id,b,x,i,j,g}of rowsOf(note)){const o={h:b.t,sec:x?.sec};put(id+'x',note.d?.[id],{h:b.t+(b.type==='steps'||b.type==='table'?' · '+bare(x.n):Array.isArray(x)?' · '+x[0]:'')},1);
   if(b.type==='steps'){const h=`${b.t} · ${x.n}`;put(id+'n',x.n,{...o,c:bare(x.p)},1);put(id+'p',x.p,{...o,h});put(id+'s',x.s,{...o,h})}
   else if(b.type==='pairs'){put(id+'l',x[0],{...o,c:bare(x[1])},1);put(id,x[1],{...o,h:`${b.t} · ${x[0]}`})}
   else if(b.type==='talk'){const h=`${b.t} · ${x[0]}`;put(id+'q',x[0],{...o,c:x[1]},1);put(id+'k',x[1],{...o,h},1);put(id,x[2],{...o,h,c:x[1]})}
@@ -70,9 +72,10 @@ function ink(note,rv,id,a,b,drag){
 function place(note,k){const m=/^(.*)@(\d+)-(\d+)$/.exec(k);if(m)return cells(note)[m[1]]?{id:m[1],a:+m[2],b:+m[3]}:null;
  const at=k.lastIndexOf('-'),id=k.slice(0,at),w=cells(note)[id]?.w[+k.slice(at+1)];return w?{id,a:w.a,b:w.b}:null}
 // 카드 한 장에 있는 말의 번호: own 직접 표시한 말, mint 중요한 말, rest 나머지 괄호 친 말
+const spots=card=>[...(card.lead?[card.lead]:[]),...card.rows.flatMap(r=>r.c)];
 function keys(note,rv,card){
  const own=[],core=[],rest=[],all=inks(note,rv),c=cells(note);
- for(const id of card.rows.flatMap(r=>r.c))if(c[id]){const l=all[id]||[],w=c[id].w;
+ for(const id of spots(card))if(c[id]){const l=all[id]||[],w=c[id].w;
   for(const[a,b]of l){const n=w.findIndex(x=>x.a===a&&x.b===b);own.push(n<0?`${id}@${a}-${b}`:`${id}-${n}`)}
   if(!card.extra)w.forEach((x,n)=>{if(!l.some(r=>cross(r,[x.a,x.b])))(x.core?core:rest).push({k:`${id}-${n}`,n})})}
  const mint=[...core].sort((p,q)=>p.n-q.n).slice(0,3);
@@ -82,7 +85,7 @@ const mix=l=>{l=[...l];for(let i=l.length;i>1;){const j=rnd(i--);[l[i],l[j]]=[l[
 function quiz(note,rv,card,max=3){
  const k=keys(note,rv,card),ok=x=>ask(note,x,rv),pool=mix([...k.mint,...k.mint,...k.rest]),got=mix(k.own.filter(ok)).slice(0,max),at=x=>place(note,x);
  for(const fresh of[true,false])for(const x of pool){if(got.length>=max)break;if(!got.includes(x)&&!(fresh&&got.some(g=>at(g).id===at(x).id))&&ok(x))got.push(x)}
- const o=[...k.own,...k.mint,...k.rest].filter(x=>got.includes(x)),pos=card.rows.flatMap(r=>r.c);return o.sort((p,q)=>pos.indexOf(at(p).id)-pos.indexOf(at(q).id)||at(p).a-at(q).a)}
+ const o=[...k.own,...k.mint,...k.rest].filter(x=>got.includes(x)),pos=spots(card);return o.sort((p,q)=>pos.indexOf(at(p).id)-pos.indexOf(at(q).id)||at(p).a-at(q).a)}
 // 틀린 선지가 없는 말은 같은 노트에서 채운다. 한글은 한글끼리, 외국어는 외국어끼리 고른다
 function others(note,k,p,rv){
  const c=cells(note),x=c[p.id].x,w=x.slice(p.a,p.b),ko=/[가-힣]/.test(w),low=s=>s.toLowerCase(),free=k.includes('@'),all=[],add=(t,far)=>{if(/[가-힣]/.test(t)===ko)all.push([t,far+Math.abs(t.length-w.length)])};
@@ -103,7 +106,7 @@ function ask(note,k,rv){
  // 같은 말이 다른 자리에 보이면 거기도 가린다
  const re=w.length>1&&new RegExp(/^[A-Za-z]/.test(w)?`(?<![A-Za-z])${rx(w)}(?![A-Za-z])`:rx(w),'g'),hide=s=>(re?String(s??'').split(re):[s??'']).map(esc).join(GAP);
  const t=(hide((c.pre||'')+c.x.slice(0,p.a))+GAP+hide(c.x.slice(p.b)+(c.post||''))).replace(/(<\/span>)(이라고|라고|으로|로|[은는이가을를과와])(?=[\s.,]|$)/g,(_,a,b)=>a+TWO[b]);
- return{h:hide(c.h),t,c:c.c?hide(c.c):'',full:`${esc((c.pre||'')+c.x.slice(0,p.a))}<span class="k">${esc(w)}</span>${esc(c.x.slice(p.b)+(c.post||''))}`,o:[w,...o].map(esc),sec:c.sec}}
+ return{h:hide(c.h),t,c:c.c?hide(c.c):'',full:`${esc((c.pre||'')+c.x.slice(0,p.a))}<span class="k">${esc(w)}</span>${esc(c.x.slice(p.b)+(c.post||''))}`,o:[w,...o].map(esc),d:p.id.endsWith('x')?'':esc(note.d?.[rowsOf(note).find(r=>r.c.includes(p.id))?.id]),sec:c.sec}}
 // 가리고 볼 때 가릴 말: 직접 표시한 말과 민트색 말. 둘 다 없으면 괄호 친 말 전부
 function hides(note,rv,card){const k=keys(note,rv,card),l=[...k.own,...k.mint];return l.length?l:k.rest}
 
@@ -125,17 +128,17 @@ function html(note,rv,card,o){
    s+=text(i,u.a)+`<span class="t${on?' ink':mint.includes(id+'-'+u.n)?' mint':''}" role="button" tabindex="0" aria-pressed="${on}" id="t-${esc(id)}-${u.a}" data-a="ink" data-v="${esc(id)},${u.a},${u.b}">${esc(x.slice(u.a,u.b))}</span>`;i=u.b}
   return s+text(i,x.length)};
  const pick=note.b.find(x=>x.type==='pick'),st=note.b.find(x=>x.type==='steps'),fix=rv.fix||[],on=fix.map(i=>pick?.l[i]?.[1]);
+ const D=id=>c[id+'x']?`<p class="dd">${M(id+'x')}</p>`:'';
  const T={
-  // 카드에서는 덧붙임(s)을 외울 말이나 형광 표시가 있을 때만 보인다
-  steps:(b,l)=>`<ol>${l.map(({x,i,id})=>`<li class="${b===st&&on.includes(i)?pick.tone:''}"><b>${i+1}</b><div><strong>${M(id+'n')}</strong>${link(x.sec,x.n)}<p>${M(id+'p')}</p>${x.s&&(!card||c[id+'s'].w.length||inks(note,rv)[id+'s'])?`<p class="s">${M(id+'s')}</p>`:''}</div></li>`).join('')}</ol>`,
-  pairs:(b,l)=>`<div class="qa">${l.map(({id})=>/[가-힣]/.test(c[id]?.x)?`<div><p class="s">${M(id+'l')}</p><p class="an">${M(id)}</p></div>`:`<div><p class="an">${M(id)}</p><p class="s">${M(id+'l')}</p></div>`).join('')}</div>`,
-  table:(b,l)=>`${b.flow&&!card?`<p class="flow">${b.flow.map(x=>`<span>${esc(x)}</span>`).join('')}</p>`:''}<div class="chk"><div class="h">${b.head.map(x=>`<span>${esc(x)}</span>`).join('')}</div>${l.map(({x,g,id},n)=>`${n&&l[n-1].g===g?'':`<p class="gp">${esc(g.t)}</p>`}<div><b>${M(id+'n')}${link(x.sec,'이 항목')}</b><span>${M(id+'a')}</span><span>${M(id+'b')}</span>${x.c?`<p class="s">${M(id+'c')}</p>`:''}</div>`).join('')}</div>`,
-  talk:(b,l)=>`<div class="talk">${l.map(({id})=>`<div><p class="ask">${M(id+'q')}</p><div class="say"><p class="s">${M(id+'k')}</p><p>${M(id)}</p></div></div>`).join('')}</div>`,
+  steps:(b,l)=>`<ol>${l.map(({x,i,id})=>`<li class="${b===st&&on.includes(i)?pick.tone:''}"><b>${i+1}</b><div><strong>${M(id+'n')}</strong>${link(x.sec,x.n)}<p>${M(id+'p')}</p>${x.s?`<p class="dd">${M(id+'s')}</p>`:''}${D(id)}</div></li>`).join('')}</ol>`,
+  pairs:(b,l)=>`<div class="qa">${l.map(({id})=>/[가-힣]/.test(c[id]?.x)?`<div><p class="s">${M(id+'l')}</p><p class="an">${M(id)}</p>${D(id)}</div>`:`<div><p class="an">${M(id)}</p><p class="mean">${M(id+'l')}</p>${D(id)}</div>`).join('')}</div>`,
+  table:(b,l)=>`${b.flow&&!card?`<p class="flow">${b.flow.map(x=>`<span>${esc(x)}</span>`).join('')}</p>`:''}<div class="chk"><div class="h">${b.head.map(x=>`<span>${esc(x)}</span>`).join('')}</div>${l.map(({x,g,id},n)=>`${n&&l[n-1].g===g?'':`<p class="gp">${esc(g.t)}</p>`}<div><b>${M(id+'n')}${link(x.sec,'이 항목')}</b><span>${M(id+'a')}</span><span>${M(id+'b')}</span>${x.c?`<p class="s">${M(id+'c')}</p>`:''}${D(id)}</div>`).join('')}</div>`,
+  talk:(b,l)=>`<div class="talk">${l.map(({id})=>`<div><p class="ask">${M(id+'q')}</p><div class="say"><p class="s">${M(id+'k')}</p><p>${M(id)}</p></div>${D(id)}</div>`).join('')}</div>`,
   pick:b=>`<div class="chips ${b.tone}">${b.l.map((x,i)=>`<button data-a="fix" data-v="${i}" id="fix${i}" aria-pressed="${fix.includes(i)}">${esc(x[0])}</button>`).join('')}</div>`,
   exam:b=>o.ex?exam(b,o.ex):''};
- const draw=(b,l)=>(T[b.type]||((b,l)=>l.map(({id})=>`<p class="ln">${M(id)}</p>`).join('')))(b,l);
+ const draw=(b,l)=>(T[b.type]||((b,l)=>l.map(({id})=>`<div class="tx"><p class="ln">${M(id)}</p>${D(id)}</div>`).join('')))(b,l);
  if(card){const l=[];for(const r of card.rows){if(l.at(-1)?.[0].b===r.b)l.at(-1).push(r);else l.push([r])}
-  const sec=l.length===1&&l[0][0].b.sec;return`<section><h2>${esc(card.t)}${sec!=null&&sec!==false?link(sec,card.t):''}</h2>${l.map(x=>draw(x[0].b,x)).join('')}</section>`}
+  const sec=l.length===1&&l[0][0].b.sec;return`<section><h2>${esc(card.t)}${sec!=null&&sec!==false?link(sec,card.t):''}</h2>${card.lead?`<p class="lead">${M(card.lead)}</p>`:''}${l.map(x=>draw(x[0].b,x)).join('')}</section>`}
  const all=rowsOf(note);return`${note.sub?`<p class="sub">${M('i')}</p>`:''}${note.b.map(b=>`<details><summary>${esc(b.t)}</summary>${b.sec!=null?`<p>${link(b.sec,b.t)}</p>`:''}${draw(b,all.filter(r=>r.b===b))}</details>`).join('')}${note.from?`<p class="s from">${esc(note.from)}</p>`:''}`}
 
 
