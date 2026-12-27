@@ -75,6 +75,8 @@ def build(raw, note):
             why.append("문제의 상황과 물음을 줄바꿈으로 나누세요.")
         if set(CIRCLE.findall(q)) - set(CIRCLE.findall(a)):
             why.append("문제의 ①②③마다 같은 번호로 답하세요.")
+        if any(map(foreign, marks)) and "배운 표현" not in q:
+            why.append("외국어 표현을 묻는 문제에는 '배운 표현으로'라고 적으세요. 없으면 다른 표현도 맞는 답이 됩니다.")
         if re.search(r"카드|노트에", q):
             why.append("문제에 카드나 노트 이야기를 쓰지 않습니다. 상황만 읽고 풀 수 있어야 합니다.")
         if why:

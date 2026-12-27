@@ -26,6 +26,7 @@ WHY = {"steps": "s", "table": "c", "pairs": "x"}  # 설명 칸. talk는 lead에�
 NEED = {"talk": "nkp", "steps": "np", "pairs": "np", "table": "nab", "text": "p", "fold": "p"}
 MOST, FIT = 9, 6  # 카드 수, 카드 한 장의 항목 수. docs/note.js와 같은 값
 RE = re.compile(r"\{(.+?)\}|\[(.+?)\]", re.S)  # 외울 외국어 표현. {}는 카드에서 색이 들어간다
+COUNT = ["두", "세", "네", "다섯", "여섯"]
 LINES = "psx"  # 줄바꿈이 보이는 칸
 IDS = "abcdefghjklmnop"  # i는 앱이 맨 위 한 줄에 쓴다
 
@@ -165,6 +166,9 @@ def build(raw, src):
             bad.append(f"'{b['t']}': claim을 적으세요. 첫 주장이 외국어 문장으로 있으면 빈 글, 한국어로만 있으면 그 주장입니다.")
         if not b.get("lead"):
             bad.append(f"'{b['t']}': 카드 첫머리의 배경 설명(lead)을 한두 문장으로 적으세요.")
+        said = re.search(f"({'|'.join(COUNT)}|\\d+) ?(?:가지|단계)", b["t"])
+        if said and b["type"] in ("steps", "pairs") and len(l) != (COUNT.index(said[1]) + 2 if said[1] in COUNT else int(said[1])):
+            bad.append(f"'{b['t']}': 제목의 개수와 항목 수({len(l)})가 다릅니다. 목록에 들지 않는 것은 lead나 설명으로 옮기고, 빠진 것이 있으면 채우세요.")
         k = WHY.get(b["type"])
         if k and sum(bool(x.get(k)) for x in l) * 2 < len(l):
             bad.append(f"'{b['t']}': 설명({k})이 있는 항목이 절반이 안 됩니다. 자료에 있는 까닭, 맥락, 예시를 적으세요.")
