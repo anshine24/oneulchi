@@ -114,7 +114,10 @@ summary{min-height:44px;display:flex;align-items:center;font-weight:700;font-siz
 @media (max-height:560px){body:has(textarea:focus) #player{display:none}}
 .wn textarea{min-height:50px;field-sizing:content}.wl{margin-top:6px;white-space:pre-line}
 .how{margin-top:8px}.warm li{border:0;padding:4px 0}
-.pics{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;padding:0}.pics img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;display:block;background:var(--soft)}
+/* 동작 사진: 휴대폰에서는 크게 보고 옆으로 넘긴다. 넓은 화면에서는 두 장씩 놓는다 */
+.pics{display:flex;gap:8px;margin:10px -20px 0;padding-inline:20px;overflow-x:auto;scroll-snap-type:x proximity;scroll-padding-inline:20px;scrollbar-width:none}.pics::-webkit-scrollbar{display:none}
+.pics button{flex:0 0 min(82%,320px);padding:0;scroll-snap-align:start}.pics img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px;display:block;background:var(--soft)}
+@media (min-width:600px){.pics{flex-wrap:wrap;margin-inline:0;padding-inline:0}.pics button{flex-basis:calc(50% - 4px)}}
 .big2{display:grid;gap:12px;margin-top:12px}.big2 img{width:100%;max-height:46dvh;object-fit:contain;border-radius:10px;display:block;background:#000}
 .vid{width:100%;display:flex;align-items:center;gap:10px;min-height:48px;margin-top:8px;padding:8px 14px;border-radius:12px;background:var(--soft);text-decoration:none;color:inherit;font-size:14px;line-height:1.4}
 .vid span{flex:1}.vid svg{flex:none}.vid b{flex:none;font-variant-numeric:tabular-nums}

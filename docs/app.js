@@ -42,13 +42,15 @@ const byNew=(a,b)=>(b.at||0)-(a.at||0);
 // 집 PC가 알려 준 제목과 출처를 채운다. job:과 note:는 PC가 쓰고 앱은 읽기만 한다
 // auto가 'w'면 제목은 사람이 고쳤으니 두고 출처(w)만 채운다
 const filled=(m,j)=>{if(!m.auto||!j?.t)return m;const o={...m,t:m.auto==='w'?m.t:j.t,w:j.w||m.w};delete o.auto;return o};
+// 저장소의 줄 이름에는 한글과 띄어쓰기를 쓸 수 없다. 사진 줄은 운동 이름을 숫자로 바꿔 이름 짓고, 운동 이름은 내용(n)에 둔다
+const picId=n=>{let a=0xdeadbeef,b=0x41c6ce57;for(const c of n){const x=c.codePointAt(0);a=Math.imul(a^x,2654435761);b=Math.imul(b^x,1597334677)}return'pic:'+(a>>>0).toString(36)+'-'+(b>>>0).toString(36)};
 function fromRows(rows){
  const of=p=>Object.entries(rows).filter(([k,v])=>k.startsWith(p+':')&&v).map(([k,v])=>[k.slice(p.length+1),v]);
  const gone=rows['set:gone']?.ids||[],mr=Object.fromEntries(of('mat'));
  const jobs=Object.fromEntries(of('job')),scans=of('mat').filter(([,v])=>v.scan).map(([,v])=>v).sort((a,b)=>a.at-b.at);scans.forEach(x=>delete mr[x.id]);const parts=of('mat').filter(([,v])=>v.part).map(([,v])=>v);
  return{gone,jobs,scans,parts,plan:rows['plan:v2']||rows['plan:main']||null,mats:[...of('mat').filter(([k,v])=>!seed(k)&&!v.scan&&!v.part).map(([k,v])=>filled(v,jobs[k])).sort(byNew),...MATS.filter(m=>!gone.includes(m.id)).map(m=>({...m,...mr[m.id]}))],
   notes:Object.fromEntries(of('note')),rv:Object.fromEntries(of('rv').map(([k,v])=>[k,{...Note.blank(),...v}])),
-  memos:of('memo').map(([,v])=>v).sort(byNew),wos:Object.fromEntries(of('wo')),pics:Object.fromEntries(of('pic')),logs:Object.fromEntries(of('log')),
+  memos:of('memo').map(([,v])=>v).sort(byNew),wos:Object.fromEntries(of('wo')),pics:Object.fromEntries(of('pic').sort((a,b)=>a[1].at-b[1].at).map(([k,v])=>[v.n||k,v])),logs:Object.fromEntries(of('log')),
   set:{...SET,...rows['set:main']},seen:{d:null,id:null,m:{},...rows['set:seen']},busyOn:rows['now:day']?.busyOn||null}}
 function toRows(S){
  const o={'set:main':S.set,'set:gone':{ids:S.gone},'set:seen':S.seen,'now:day':{busyOn:S.busyOn}};
@@ -58,7 +60,7 @@ function toRows(S){
  for(const k in S.rv)o['rv:'+k]=S.rv[k];
  for(const d in S.wos)if(d===day()||S.wos[d].feel||didWo(S.wos[d]))o['wo:'+d]=S.wos[d];
  for(const d in S.logs)o['log:'+d]=S.logs[d];
- for(const n in S.pics)o['pic:'+n]=S.pics[n];
+ for(const n in S.pics)o[picId(n)]={...S.pics[n],n};
  return JSON.parse(JSON.stringify(o))}
 // 손대지 않은 기본값은 저장하지 않는다
 const defaults=()=>{const s=fromRows({});s.wos[day()]=newWo(day(),S);return toRows(s)};
@@ -220,7 +222,7 @@ const restBox=(m,name)=>{const n=S.notes[m.id],k=Note.rest(n).length;if(!k)retur
 const planTop=w=>{const p=S.plan,k=w.k,m=p.warm[k]||(p.warm.items?p.warm:null),v=p.video?.[k],later=(p.days[k]||[]).filter(x=>x.from>planWeek(S,day()));
  return `<div class="chips">${p.order.map(o=>`<button data-a="day" data-v="${esc(o)}" aria-pressed="${k===o}">${esc(o)}</button>`).join('')}</div>
  ${m?`<p class="s" style="margin-top:12px">${restDay()?`${p.gap?'어제 운동했으니 ':''}오늘은 쉬는 날이에요. 하고 싶으면 해도 됩니다. `:''}${esc(planStage(S,day()).t)}${later.length?` (${later.map(x=>esc(x.n)).join(', ')})`:''}</p>
- <section class="sec">${v?`<h2>오늘의 영상</h2>${vidLink(v)}`:''}<h2 ${v?'style="margin-top:22px"':''}>${esc(m.t)}</h2><ul class="warm">${m.items.map(x=>`<li>${esc(x.n)}${picsOf(x.n).length?picBox(x.n):''}</li>`).join('')}</ul>${packBox()}${p.note?`<p class="s" style="margin-top:14px">${esc(p.note)}</p>`:''}</section>`
+ <section class="sec">${v?`<h2>오늘의 영상</h2>${vidLink(v)}`:''}<h2 ${v?'style="margin-top:22px"':''}>${esc(m.t)}</h2><ul class="warm">${m.items.map(x=>`<li>${esc(x.n)}${picsOf(x.n).length?picBox(x.n):''}</li>`).join('')}</ul>${p.note?`<p class="s" style="margin-top:14px">${esc(p.note)}</p>`:''}</section>`
  :'<p class="s" style="margin-top:12px">계획을 새로 바꿨어요. 오늘 적은 기록은 그대로 있고, 다음 운동부터 새 계획이 나옵니다.</p>'}`};
 // 운동마다 적는 비고. 같은 운동을 지난번에 어떻게 했는지 바로 아래에 보여 준다
 const md=d=>`${+d.slice(5,7)}월 ${+d.slice(8)}일`;
@@ -230,28 +232,17 @@ const noteBox=(x,i)=>{const l=lastNote(x.n);return `<label class="f wn" for="wn$
 const PICS=2,picMax=n=>Math.max(PICS,snapOf(n)?.snap?.length||0),snapOf=n=>{const l=S.plan?Object.values(S.plan.days).flat().filter(x=>x.n===n&&x.vid):[];return l.find(x=>x.snap)||l[0]};
 let picFor=null,picBusy=false; // picFor: 영상을 보며 캡처할 운동. 이때 붙여 넣은 그림은 그 운동의 사진이 된다
 const picsOf=n=>S.pics[n]?.l||[];
-const picBox=n=>{const l=picsOf(n);return l.length?`<button class="pics" data-a="pics" data-v="${esc(n)}" aria-label="${esc(n)} 사진 크게 보기">${l.map((p,i)=>`<img src="${esc(p.u)}" alt="${esc(n)} ${i+1}번째 사진" loading="lazy" decoding="async">`).join('')}</button>`:`<button class="lk" data-a="pics" data-v="${esc(n)}">사진 넣기</button>`};
+const picBox=n=>{const l=picsOf(n);return l.length?`<div class="pics" data-n="${esc(n)}">${l.map((p,i)=>`<button data-a="pics" data-v="${esc(n)}"><img src="${esc(p.u)}" alt="${esc(n)} ${i+1}번째 사진 크게 보기" loading="lazy" decoding="async"></button>`).join('')}</div>`:`<button class="lk" data-a="pics" data-v="${esc(n)}">사진 넣기</button>`};
 async function addPics(n,files){
  const room=picMax(n)-picsOf(n).length;if(picBusy)return toast('사진을 올리는 중이에요');if(room<1)return toast(`사진은 ${picMax(n)}장까지예요. 한 장을 빼고 넣어 주세요`);
  picBusy=true;toast('사진을 올리는 중이에요');
  try{const l=await store.putPages('mv'+Date.now().toString(36),files.slice(0,room).map(f=>()=>Intake.shrink(f,1000)));if(!S)return;
   S.pics[n]={at:Date.now(),l:[...picsOf(n),...l].slice(0,picMax(n))};save();render();if(sheet.open&&$('[data-pics]')?.dataset.pics===n)ACT.pics(n);const i=picsOf(n).length,more=picFor===n&&snapOf(n)?.snap?.[i]!=null;toast(`${n} 사진 ${i}장${more?'. 다음 장면으로 넘어가요':'을 넣었어요'}`);if(more)ACT.shot(n+','+i)}
  catch{toast('사진을 올리지 못했어요. 다시 넣어 주세요')}finally{picBusy=false}}
-// 한 번만 쓰는 칸: 화살표를 그린 링 전신 사진 묶음을 넣는다. 다 들어가면 사라지고, 확인한 뒤 코드도 지운다
-const PACK=['매달리기','링에 발 걸고 무릎 당기기'];
-const packBox=()=>PACK.every(n=>picsOf(n).length)?'':`<label class="btn filebtn" style="margin-top:14px">사진 묶음 넣기<input type="file" data-to="pack"></label>`;
-async function addPack(f){
- if(picBusy)return toast('사진을 올리는 중이에요');let all;
- try{all=Object.entries(JSON.parse(await f.text()));if(!all.length||all.some(([,l])=>!Array.isArray(l)))throw 0}catch{return toast('사진 묶음 파일이 아니에요')}
- picBusy=true;const id='mv'+Date.now().toString(36);
- try{for(const[i,[n,l]]of all.entries()){if(picsOf(n).length)continue;toast(`사진을 올리는 중이에요 ${i+1}/${all.length}`);
-   const up=await store.putPages(id+'-'+i,l.map(b=>()=>new Blob([Uint8Array.from(atob(b),c=>c.charCodeAt(0))],{type:'image/jpeg'})));if(!S)return;S.pics[n]={at:Date.now(),l:up};save()}
-  render();toast('사진을 모두 넣었어요')}
- catch{render();toast('올리다가 멈췄어요. 같은 파일을 다시 고르면 이어서 넣어요')}finally{picBusy=false}}
 // 사진 주소는 30일짜리라, 20일이 지나면 운동 화면을 열 때 새로 받는다
 let signing=false;
 async function freshPics(){
- const old=Object.keys(S.pics).filter(n=>S.pics[n].l.length&&Date.now()-S.pics[n].at>20*864e5);if(!old.length||signing||!store)return;signing=true;
+ const old=Object.keys(S.pics).filter(n=>S.pics[n].l.length&&(Date.now()-S.pics[n].at>20*864e5||S.pics[n].l.some(p=>!p.u)));if(!old.length||signing||!store)return;signing=true;
  try{const l=await store.signPages(old.flatMap(n=>S.pics[n].l.map(p=>p.p))),u=Object.fromEntries(l.map(p=>[p.p,p]));if(!S)return;
   for(const n of old)if(S.pics[n]?.l.every(p=>u[p.p]))S.pics[n]={at:Date.now(),l:S.pics[n].l.map(p=>u[p.p])};save();render()}catch{}finally{setTimeout(()=>signing=false,60000)}}
 const past=()=>allWos(S).filter(w=>w!==W()&&didIt(w)).sort((a,b)=>a.d<b.d?1:-1).slice(0,10);
@@ -274,7 +265,7 @@ const wall=()=>`<div class="w"><div class="top"><h1>오늘치</h1></div>${link.s
 function render(){
  if(!S){main.innerHTML=wall();nav.hidden=true;player.close();return}
  const f=document.activeElement,fid=main.contains(f)&&f.id,sel=fid&&f.type!=='date'?f.selectionStart:null;
- roll();const v=view();if(v==='today')pickMemo();const y=main.scrollTop,same=cur===v,fold=same?[...main.querySelectorAll('details')].map(d=>d.open):[];main.innerHTML=V[v]();if(fold.includes(true))main.querySelectorAll('details').forEach((d,i)=>{if(fold[i])d.open=true});main.scrollTop=same?y:0;cur=v;
+ roll();const v=view();if(v==='today')pickMemo();const y=main.scrollTop,same=cur===v,fold=same?[...main.querySelectorAll('details')].map(d=>d.open):[];const slid=same?[...main.querySelectorAll('.pics')].filter(d=>d.scrollLeft).map(d=>[d.dataset.n,d.scrollLeft]):[];main.innerHTML=V[v]();for(const[n,x]of slid){const d=[...main.querySelectorAll('.pics')].find(d=>d.dataset.n===n);if(d)d.scrollLeft=x}if(fold.includes(true))main.querySelectorAll('details').forEach((d,i)=>{if(fold[i])d.open=true});main.scrollTop=same?y:0;cur=v;
  nav.hidden=['note','drill'].includes(v);player.show(v==='workout');if(v==='workout')freshPics();
  nav.innerHTML=`<div>${NAV.map(n=>n[0]==='add'?`<button class="add" data-a="add" data-v="yt" aria-label="담기">${ic('plus')}</button>`:`<button data-a="go" data-v="${n[0]}" ${v===n[0]?'aria-current="page"':''}>${ic(n[2])}${n[1]}</button>`).join('')}</div>`;showLink();
  if(fid&&document.activeElement?.id!==fid){const n=document.getElementById(fid);if(n){n.focus({preventScroll:true});if(sel!=null)try{n.setSelectionRange(sel,sel)}catch{}}}
@@ -479,7 +470,7 @@ document.addEventListener('click',e=>{if(!S&&!e.target.closest('[data-a=login]')
 document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&['hw','ink'].includes(e.target.dataset?.a)){e.preventDefault();ACT[e.target.dataset.a](e.target.dataset.v,e.target)}});
 document.addEventListener('submit',e=>{e.preventDefault();SUBMIT[e.target.dataset.f](e.target.dataset.k)});
 document.addEventListener('input',e=>{if(!S)return;const t=e.target;if(t.dataset.cut&&S.draft.cut){S.draft.cut.l[+t.dataset.cut].t=t.value;return save()}if(t.dataset.wn){const x=S.wos[t.dataset.d]?.items[+t.dataset.wn];if(x){if(t.value.trim())x.note=t.value;else delete x.note}return save()}if(t.dataset.set)S.set[t.dataset.set]=t.value;else if(['find','quick','url','body','title','note','cm','src'].includes(t.id))S.draft[t.id]=t.value;if(t.id==='find')$('#mats').innerHTML=matList();save()});
-document.addEventListener('change',e=>{const to=e.target.dataset.to,l=[...e.target.files||[]];if(!to||!l.length)return;if(to==='photo')return addPhotos(l);if(to==='move'){e.target.value='';return addPics($('[data-pics]').dataset.pics,l)}if(to==='pack'){e.target.value='';return addPack(l[0])}if(to==='rest'){const v=e.target.dataset.id;sheet.close();Book.rest(v,l);return render()}pickScan(l);e.target.value=''});
+document.addEventListener('change',e=>{const to=e.target.dataset.to,l=[...e.target.files||[]];if(!to||!l.length)return;if(to==='photo')return addPhotos(l);if(to==='move'){e.target.value='';return addPics($('[data-pics]').dataset.pics,l)}if(to==='rest'){const v=e.target.dataset.id;sheet.close();Book.rest(v,l);return render()}pickScan(l);e.target.value=''});
 // 캡처한 화면 붙여넣기. 책 담기에서는 책 사진으로, 그 밖에는 메모로 받는다. 글이 함께 있으면(엑셀, 워드에서 복사) 글을 붙인다
 // 글은 입력 칸 밖에서 붙이면 책·글 담기의 글 칸으로 받는다
 document.addEventListener('paste',e=>{const d=e.clipboardData,l=[...d?.files||[]].filter(f=>f.type.startsWith('image/'));tx=(d?.getData('text/plain')||'').trim();if(!S||!l.length&&!tx||$('#cam')?.open)return;
