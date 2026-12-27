@@ -28,7 +28,7 @@ async function send(id,l){
  }catch{me.bad=true;render();toast('사진을 올리다 끊겼어요. 자료에서 이어서 올릴 수 있어요')}
  finally{lock?.release?.().catch(()=>{});if(!run)l.forEach(p=>p.u&&URL.revokeObjectURL(p.u))}}
 function begin({t,note},l){const id='b'+Date.now();
- S().mats.unshift({id,k:'book',at:Date.now(),st:'wait',t:t||'새 책',note:note||undefined,total:l.length,parts:[],w:`책 사진 ${l.length}장`});send(id,l)}
+ S().mats.unshift({id,k:'book',at:Date.now(),st:'wait',t:t||'새 책',auto:t?undefined:true,note:note||undefined,total:l.length,parts:[],w:`책 사진 ${l.length}장`});send(id,l)}
 const sending=()=>!!run&&!run.bad;
 // 끊긴 뒤: 이 화면을 닫지 않았으면 남은 사진을 갖고 있고, 닫았으면 나머지를 다시 고른다
 function rest(id,files){const m=find(id),n=upN(m);if(sending())return toast('다른 책을 올리는 중이에요');
@@ -61,7 +61,7 @@ function cutDone(id){const m=find(id);if(!m)return sheet.close();const c=cutOf(m
  sheet.close();const on=l.filter(x=>x.m==='on').length;
  withUndo(on?`나눴어요. 노트 ${on}개는 집 PC가 켜지면 만들어요`:'나눠서 보관했어요',()=>{const now=Date.now(),out=[];
   l.forEach((x,i)=>{const pages=P.slice(x.a-1,x.a-1+x.k);if(x.m==='skip')return binPics(pages);
-   out.push({id:id+'p'+(i+1),k:'pic',book:id,at:now+l.length-i,st:'wait',ask:x.m==='on'?1:undefined,t:`${m.t} · ${x.t.trim()||i+1+'번째 묶음'}`,note:m.note,w:`책 사진 ${x.a}~${x.a+x.k-1}번째`,pages})});
+   out.push({id:id+'p'+(i+1),k:'pic',book:id,at:now+l.length-i,st:'wait',ask:x.m==='on'?1:undefined,t:`${m.t} · ${x.t.trim()||i+1+'번째 묶음'}`,...(x.t.trim()?{}:{auto:true,fit:[m.t+' · ','']}),note:m.note,w:`책 사진 ${x.a}~${x.a+x.k-1}번째`,pages})});
   const s=S();s.mats=[...out,...s.mats.filter(y=>y.id!==id)];s.parts=s.parts.filter(y=>y.part!==id);delete s.draft.cut})}
 
 // ── 붙여 넣은 글 ── 길면 문단 사이에서 나눈다. 저장소 한 줄은 256KB까지다
@@ -70,8 +70,8 @@ const tidyText=x=>x.replace(/\r\n?/g,'\n').replace(/[\u200b\ufeff]/g,'').replace
 function pieces(x){const n=Math.ceil(x.length/PIECE),size=x.length/n,out=[];let a=0;
  for(let i=1;i<n;i++){const to=Math.round(size*i),w=x.slice(to-3000,to+3000),mid=[...w.matchAll(/\n\n/g),...w.matchAll(/\n/g),...w.matchAll(/[.!?] /g)].map(m=>[m.index+m[0].length,m[0]==='\n\n'?0:m[0]==='\n'?1500:2500]).sort((p,q)=>Math.abs(p[0]-3000)+p[1]-Math.abs(q[0]-3000)-q[1])[0],b=mid?to-3000+mid[0]:to;out.push(x.slice(a,b).trim());a=b}
  return[...out,x.slice(a).trim()]}
-function addText(t,note,x){const l=pieces(x),now=Date.now(),id='n'+now;t=t||x.split('\n').find(s=>s.trim().length>3)?.trim().slice(0,30)||x.slice(0,30);
- S().mats.unshift(...l.map((body,i)=>({id:l.length>1?`${id}p${i+1}`:id,book:l.length>1?id:undefined,k:'txt',at:now+l.length-i,st:'wait',ask:i<3?1:undefined,t:l.length>1?`${t} (${i+1}/${l.length})`:t,note:note||undefined,w:'붙여 넣은 글',text:body})));return l.length}
+function addText(t,note,x){const l=pieces(x),now=Date.now(),id='n'+now,auto=t?undefined:true;t=t||x.split('\n').find(s=>s.trim().length>3)?.trim().slice(0,30)||x.slice(0,30);
+ S().mats.unshift(...l.map((body,i)=>({id:l.length>1?`${id}p${i+1}`:id,book:l.length>1?id:undefined,k:'txt',at:now+l.length-i,st:'wait',ask:i<3?1:undefined,t:l.length>1?`${t} (${i+1}/${l.length})`:t,auto,fit:auto&&l.length>1?['',` (${i+1}/${l.length})`]:undefined,note:note||undefined,w:'붙여 넣은 글',text:body})));return l.length}
 
 // ── 글자 확인 ── Claude가 확신하지 못한 곳(job.ask)만 보여 준다
 const doubts=(m,l)=>`<p class="s">Claude가 사진과 대조해 바로잡았고, 확실하지 않은 ${l.length}곳만 남겼어요. 맞으면 그대로 두세요.</p><form data-f="check" data-k="${esc(m.id)}">${l.map((d,n)=>{const u=esc(m.pages?.[d.i]?.u),img=n&&l[n-1].i===d.i?'':`<a href="${u}" target="_blank" rel="noopener"><img class="page" src="${u}" alt="${d.i+1}번째 사진" loading="lazy"></a>`;

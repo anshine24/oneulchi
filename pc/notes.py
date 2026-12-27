@@ -6,10 +6,11 @@ ITEM = {"type": "object", "additionalProperties": False, "required": ["q"], "pro
     "n": S, "p": S, "s": S, "a": S, "b": S, "c": S, "k": S, "x": {"type": "string", "description": "이해를 돕는 까닭, 맥락, 예시. 한두 문장"}, "q": {"type": "string", "description": "근거가 되는 자료 원문. 글자 그대로"},
     "blanks": {"type": "array", "description": "이 항목의 빈칸마다 하나", "items": {"type": "object", "additionalProperties": False, "required": ["a", "wrong"], "properties": {
         "a": {"type": "string", "description": "빈칸 말 그대로, 괄호 없이"}, "wrong": {"type": "array", "minItems": 3, "maxItems": 3, "items": S}}}}}}
-SCHEMA = {"type": "object", "additionalProperties": False, "required": ["goal", "kind", "flow", "sub", "blocks"], "properties": {
+SCHEMA = {"type": "object", "additionalProperties": False, "required": ["goal", "kind", "flow", "title", "sub", "blocks"], "properties": {
     "goal": {"type": "string", "description": "이 자료로 무엇을 할 수 있게 되려는지 한 줄"},
     "kind": {"type": "string", "description": "자료 종류의 이름. 맞는 것이 없으면 common"},
     "flow": {"type": "array", "minItems": 1, "maxItems": 15, "description": "자료의 줄기를 처음부터 끝까지, 자료 순서대로 한 줄씩", "items": S},
+    "title": {"type": "string", "description": "자료의 제목. 30자 안쪽"},
     "sub": S,
     "blocks": {"type": "array", "minItems": 1, "maxItems": 15, "items": {"type": "object", "additionalProperties": False, "required": ["type", "t"], "properties": {
         "type": {"enum": ["steps", "pairs", "table", "text", "fold", "pick", "talk"]}, "t": S,
@@ -81,6 +82,12 @@ def skipped(talks, src):
         if len(miss) < len(l):
             out += miss
     return out
+
+
+def title(s, most=40):
+    """자료에 붙일 제목. 너무 길면 낱말 사이에서 자른다."""
+    s = " ".join(re.sub(r"[{}\[\]<>]", " ", str(s or "")).split()).strip("\"'“”‘’.")
+    return s if len(s) <= most else (s[:most + 1].rsplit(" ", 1)[0][:most]).rstrip(" ,·:-")
 
 
 def build(raw, src):

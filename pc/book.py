@@ -4,7 +4,7 @@ import difflib, re
 import tidy
 
 MOST = 40  # 노트 하나에 담는 가장 많은 쪽 수. 앱(docs/book.js)도 같은 값을 쓴다
-CUTS = {"type": "object", "additionalProperties": False, "required": ["parts"], "properties": {"parts": {"type": "array", "minItems": 1, "maxItems": 200, "items": {
+CUTS = {"type": "object", "additionalProperties": False, "required": ["title", "parts"], "properties": {"title": {"type": "string", "description": "책의 제목"}, "parts": {"type": "array", "minItems": 1, "maxItems": 200, "items": {
     "type": "object", "additionalProperties": False, "required": ["start", "title", "skip"], "properties": {
         "start": {"type": "integer"}, "title": {"type": "string"}, "skip": {"type": "boolean"}}}}}}
 PAGES = {**tidy.SCHEMA, "required": ["pages", "changed", "doubts"], "properties": {**tidy.SCHEMA["properties"], "doubts": {"type": "array", "items": {

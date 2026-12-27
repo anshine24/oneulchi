@@ -51,6 +51,8 @@ _, bad = notes.build(r, long); assert len(bad) == 1 and "Shopping is not my favo
 r = en(a="Shopping is not my favourite hobby. {I'd rather spend my budget} on more meaningful purposes."); _, bad = notes.build(r, long); assert not bad, bad
 r = en(); r["blocks"][1]["claim"] = "쇼핑은 낭비다."; n4, bad = notes.build(r, EN); assert not bad and n4["b"][1]["lead"] == "주장: 쇼핑은 낭비다. 이 주장을 쓴 외국어 문장은 자료에 없습니다. 짧게 답한다", (n4, bad)
 del r["blocks"][1]["claim"]; _, bad = notes.build(r, EN); assert any("claim" in b for b in bad)
+assert notes.title(' "손절 {기준} 네 가지." ') == "손절 기준 네 가지" and notes.title(None) == ""
+t = notes.title("가나다라 " * 12); assert len(t) <= 40 and t.endswith("가나다라") and len(notes.title("가" * 60)) == 40
 import json, sys
 if len(sys.argv) > 1: json.dump(n, open(sys.argv[1], "w"))
 print("ok")

@@ -152,6 +152,11 @@ def read_pages(m, d, blank=False):
     return pages
 
 
+def named(m):
+    """담은 사람이 적은 제목. auto가 w면 담은 뒤에 고친 것이다."""
+    return "" if m.get("auto") not in (None, "w") else m["t"]
+
+
 def cut_book(m):
     """통째로 담은 책을 어디서 나눌지 정한다. 쪽은 나눠 올린 묶음(parts)이 먼저 읽어 두었다."""
     texts = []
@@ -164,8 +169,9 @@ def cut_book(m):
     n = len(texts)
     listing = "\n".join(f'<사진 번호="{i + 1}">\n{book.gist(t)}\n</사진>' for i, t in enumerate(texts))
     try:
-        out = ask_claude(f"책 제목: {m['t']}\n사진은 모두 {n}장입니다. 묶음으로 나누세요.\n{listing}", "cut.md", book.CUTS)
-        return {"cuts": book.cuts(out["parts"], n)}
+        out = ask_claude(f"책 제목: {named(m) or '적지 않음'}\n사진은 모두 {n}장입니다. 묶음으로 나누세요.\n{listing}", "cut.md", book.CUTS)
+        t = notes.title(out["title"])
+        return {"cuts": book.cuts(out["parts"], n), **({"t": t} if m.get("auto") and t else {})}
     except Exception as e:
         if limited(e):
             raise
@@ -270,7 +276,7 @@ def write_note(m, src):
     text = notes.listing(src)
     if len(text) > 400_000:
         raise Stop("자료가 너무 길어요. 나눠서 담아 주세요.")
-    prompt = f"<자료 제목=\"{m['t'] if not m.get('auto') else src.get('t', '')}\">\n{text}\n</자료>\n"
+    prompt = f"<자료 제목=\"{named(m) or src.get('t', '')}\">\n{text}\n</자료>\n"
     if m.get("note"):
         prompt += f"\n꼭 넣을 것(담은 사람이 적음{', 책 전체에 대해 적은 것이라 이 자료에 없는 것은 넘기세요' if m.get('book') else ''}):\n{m['note']}\n"
     old = DATA / m["id"] / "raw.json"
@@ -293,6 +299,7 @@ def write_note(m, src):
         raise Stop("자료의 글에 근거한 노트를 만들지 못했어요. 다시 시도해 보세요.")
     old.write_text(json.dumps(raw, ensure_ascii=False), "utf-8")
     note["q"] = write_quiz(note, text, src)
+    note["title"] = notes.title(raw.get("title"))
     return note
 
 
@@ -352,6 +359,9 @@ def handle(m, job):
         keep.update({k: src[k] for k in ("t", "w") if src.get(k)})
         say("write")
         note = write_note(m, src)
+        t = note.pop("title")
+        if m.get("auto") and t and not src.get("t"):  # 제목을 비워 두고 담았다. 영상은 영상 제목이 있다
+            keep["t"] = t
         rpc("pc_put", id="note:" + m["id"], v=note)
         say("done")
         log.info("%s done", m["id"])

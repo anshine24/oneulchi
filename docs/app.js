@@ -40,8 +40,8 @@ const seed=id=>MATS.find(m=>m.id===id);
 const local=()=>{try{return JSON.parse(localStorage.getItem(KEY))||{}}catch{return{}}};
 const byNew=(a,b)=>(b.at||0)-(a.at||0);
 // 집 PC가 알려 준 제목과 출처를 채운다. job:과 note:는 PC가 쓰고 앱은 읽기만 한다
-// auto가 'w'면 제목은 사람이 고쳤으니 두고 출처(w)만 채운다
-const filled=(m,j)=>{if(!m.auto||!j?.t)return m;const o={...m,t:m.auto==='w'?m.t:j.t,w:j.w||m.w};delete o.auto;return o};
+// auto가 'w'면 제목은 사람이 고쳤으니 두고 출처(w)만 채운다. fit은 여러 개로 나눈 자료의 제목 앞뒤에 붙일 말
+const filled=(m,j)=>{if(!m.auto||!j?.t)return m;const o={...m,t:m.auto==='w'?m.t:(m.fit?.[0]||'')+j.t+(m.fit?.[1]||''),w:j.w||m.w};delete o.auto;delete o.fit;return o};
 // 저장소의 줄 이름에는 한글과 띄어쓰기를 쓸 수 없다. 사진 줄은 운동 이름을 숫자로 바꿔 이름 짓고, 운동 이름은 내용(n)에 둔다
 const picId=n=>{let a=0xdeadbeef,b=0x41c6ce57;for(const c of n){const x=c.codePointAt(0);a=Math.imul(a^x,2654435761);b=Math.imul(b^x,1597334677)}return'pic:'+(a>>>0).toString(36)+'-'+(b>>>0).toString(36)};
 function fromRows(rows){
@@ -305,7 +305,7 @@ function addSheet(k){const d=S.draft;
  ${k==='yt'?`<label class="f" for="url">영상 링크<input id="url" inputmode="url" placeholder="https://youtu.be/..." value="${esc(d.url)}"></label><p class="s" style="margin-top:6px">집 PC가 자막을 뽑아 요약노트를 만듭니다. 유튜브의 공유 버튼에서 오늘치를 골라도 담겨요.</p>`
  :k==='pic'?`${photos.length?`<div class="shots">${photos.slice(0,30).map((p,i)=>`<div><img src="${p.u}" alt="${i+1}번째 사진" loading="lazy" decoding="async"><button type="button" class="ic" data-a="unphoto" data-v="${i}" aria-label="${i+1}번째 사진 빼기">${ic('x')}</button></div>`).join('')}</div><p class="s" style="margin-top:8px">사진 ${photos.length}장${photos.length>30?', 앞의 30장만 보여요':''}</p>`:''}${picks('photo',photos.length?'이어서 찍기':'바로 찍기')}<p class="s" style="margin-top:10px">읽는 순서대로 담아 주세요. ${Book.WHOLE}장이 넘으면 내용에 따라 나눌 곳을 먼저 제안해요. 책 한 권을 한꺼번에 담아도 됩니다.</p>${photos.length&&!d.src?'':`<label class="f" for="src">글 붙여넣기<textarea id="src" rows="5" placeholder="웹 글이나 전자책 본문을 복사해 붙여 넣으세요">${esc(d.src)}</textarea></label><p class="s" style="margin-top:6px">전체 선택으로 복사해 메뉴나 광고가 섞여도 노트에는 본문만 들어가요.</p>`}`
  :k==='txt'?`<label class="f" for="body">글<textarea id="body" data-scan maxlength="50000" placeholder="붙여 넣거나 직접 적으세요">${esc(d.body)}</textarea></label>${scanBox()}<label class="f" for="cm">내 생각<textarea id="cm" maxlength="5000" placeholder="이런 거 해 보고 싶다">${esc(d.cm)}</textarea></label>`:''}
- ${k==='txt'?'':`<label class="f" for="title">제목<input id="title" value="${esc(d.title)}"></label>`}${k==='yt'||k==='pic'?`<label class="f" for="note">꼭 기억할 것 <span class="s">선택</span><textarea id="note" maxlength="20000" placeholder="적어 두면 노트에 꼭 넣습니다">${esc(d.note)}</textarea></label>`:''}
+ ${k==='txt'?'':`<label class="f" for="title">제목<input id="title" maxlength="200" placeholder="${k==='yt'?'비워 두면 영상 제목으로 담겨요':'비워 두면 내용에 맞게 붙여요'}" value="${esc(d.title)}"></label>`}${k==='yt'||k==='pic'?`<label class="f" for="note">꼭 기억할 것 <span class="s">선택</span><textarea id="note" maxlength="20000" placeholder="적어 두면 노트에 꼭 넣습니다">${esc(d.note)}</textarea></label>`:''}
  <div class="acts"><button class="btn" ${sending?'disabled':''}>${sending?'사진 올리는 중':'담기'}</button></div></form>`)}
 
 const ACT={
