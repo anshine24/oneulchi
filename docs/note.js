@@ -16,11 +16,11 @@ const kept=new WeakMap(),once=(note,k,f)=>{let o=kept.get(note);if(!o)kept.set(n
 const flat=b=>b.type==='table'?b.g.flatMap((g,j)=>g.l.map((x,i)=>({x,i,j,g}))):b.type==='pick'||b.type==='exam'?[]:(b.l||[]).map((x,i)=>({x,i}));
 const PART={steps:['n','p','s'],pairs:['l',''],talk:['q','k',''],table:['n','a','b','c']};
 const rowsOf=note=>once(note,'rows',()=>[{id:'i',b:{type:'sub'},x:note.sub,i:0,c:['i']},...note.b.flatMap((b,n)=>flat(b).map(r=>{const id=b.type==='table'?`${b.id}${r.j}_${r.i}`:(b.id||'~'+n+'.')+r.i;return{...r,b,id,c:(PART[b.type]||['']).map(p=>id+p).concat(note.d?.[id]?id+'x':[])}}))]);
-// ── 카드 ── 한 장에 서너 줄까지, 노트마다 일곱 장까지. cards가 없으면 중요한 말({말})이 있는 줄을 먼저 고른다
-const MOST=7,FIT={table:4,talk:1};
+// ── 카드 ── 한 장에 여섯 줄까지(답안은 하나), 노트마다 아홉 장까지. 자료의 흐름이 카드만으로 처음부터 끝까지 이어져야 하므로 줄을 너무 적게 자르지 않는다. cards가 없으면 중요한 말({말})이 있는 줄을 먼저 고른다
+const MOST=9,FIT={talk:1};
 const base=note=>once(note,'base',()=>{const all=rowsOf(note);
  if(note.cards)return note.cards.map(c=>({id:c.id,t:c.t,lead:c.lead&&c.id+'.lead',rows:c.r.map(id=>all.find(r=>r.id===id)).filter(Boolean)})).filter(c=>c.rows.length);
- return note.b.filter(b=>b.type!=='fold'&&!b.more&&flat(b).length).slice(0,MOST).map(b=>{const l=all.filter(r=>r.b===b),core=r=>r.c.some(id=>cells(note)[id]?.w.some(w=>w.core)),got=[...l.filter(core),...l.filter(r=>!core(r))].slice(0,FIT[b.type]||3);return{id:'k.'+b.id,t:b.t,lead:b.lead&&'k.'+b.id+'.lead',rows:l.filter(r=>got.includes(r))}})});
+ return note.b.filter(b=>b.type!=='fold'&&!b.more&&flat(b).length).slice(0,MOST).map(b=>{const l=all.filter(r=>r.b===b),core=r=>r.c.some(id=>cells(note)[id]?.w.some(w=>w.core)),got=[...l.filter(core),...l.filter(r=>!core(r))].slice(0,FIT[b.type]||6);return{id:'k.'+b.id,t:b.t,lead:b.lead&&'k.'+b.id+'.lead',rows:l.filter(r=>got.includes(r))}})});
 // "더 보기"에서 형광 표시한 줄은 세 줄씩 묶어 카드로 더한다
 function cards(note,rv){const l=base(note),on=inks(note,rv),x=rowsOf(note).filter(r=>r.c.some(id=>on[id])&&!l.some(c=>c.rows.includes(r))),o=[];
  for(let i=0;i<x.length;i+=3)o.push({id:'more.'+i/3,t:'더 보기에서 고른 것',rows:x.slice(i,i+3),extra:true});return[...l,...o]}
