@@ -139,7 +139,7 @@ def build(raw, src):
     if not decks:
         bad.append("카드가 한 장도 없습니다. 꼭 기억할 조각은 more 없이 쓰세요.")
     if len(decks) > MOST:
-        bad.append(f"카드가 {len(decks)}장입니다. 이어지는 내용을 한 카드로 합쳐 {MOST}장 안으로 줄이세요. 줄기를 빼서 줄이지 않습니다.")
+        bad.append(f"카드가 {len(decks)}장입니다. 덜 중요한 카드를 통째로 more로 보내 7장으로 줄이세요. 남기는 카드의 내용은 줄이지 않습니다.")
     for s in skipped([RE.sub(lambda m: m[1] or m[2], str(x.get("p") or "")) for b in decks if b["type"] == "talk" for x in b.get("items") or []], src):
         bad.append(f"답안에서 자료의 이 문장이 빠졌습니다. 줄이지 말고 그대로 넣으세요: {s}")
     # 카드가 넉넉히 찼으면 덜 중요한 이야기는 통째로 더 보기에 있어도 된다
