@@ -222,12 +222,12 @@ memo(){
 const right=(m,p)=>p===0||p===1&&!!S.notes[m]?.r;
 const asks=c=>c.ks.filter(k=>askOf({m:c.m,k,t:c.t?.[k]}));
 const quizzes=(c,ks,show,free)=>show.map(k=>`<section class="quiz" id="q${ks.indexOf(k)}"><h2>문제 ${ks.indexOf(k)+1}</h2>${ques({m:c.m,k,t:c.t?.[k]},c.a[k],c.o[k],true,free,c.s?.[k])}</section>`).join('');
-// 떠올리는 문제. 머릿속으로 답하고 답을 본 뒤, 스스로 고른다. st는 {h 힌트를 봤음, a 답을 봤음}, 고른 값은 0 바로, 1 힌트 보고, -1 모름
-const LEVEL={0:'바로 대답 가능',1:'힌트 보고 대답 가능','-1':'힌트 봐도 모름'};
+// 떠올리는 문제. 머릿속으로 답하고 답을 본 뒤, 스스로 고른다. st는 {h 힌트를 봤음, a 답을 봤음}, 고른 값은 0 정답, 1 힌트로 정답, -1 다시풀기
+const LEVEL={0:'정답',1:'힌트로 정답','-1':'다시풀기'};
 const recall=(q,x,p,v,free,st={})=>{const b=(a,val,t,c='q')=>`<button class="btn ${c}" data-a="${a}" data-v="${val}">${t}</button>`,ans=p!=null;
  return `${q.h?`<p class="s">${q.h}</p>`:''}<p class="qt">${q.t}</p>
  ${st.a||ans?`<div class="ans"><p class="s">답</p><p>${q.full}</p></div>`:st.h?`<div class="ans"><p class="s">힌트</p><p>${q.hint}</p></div>`:''}
- ${ans?`<div class="res" tabindex="-1"><p><b>${p<0&&!st.h?'모름':LEVEL[p]}</b></p>${free||!x?'':`<p>${when(x.due)} 한 번 더 나와요.</p>`}</div>`:st.a?`<div class="pickb">${st.h?b('pick',v(1),LEVEL[1])+b('pick',v(-1),LEVEL[-1]):b('pick',v(0),LEVEL[0])+b('pick',v(-1),'모름')}</div>`
+ ${ans?`<div class="res" tabindex="-1"><p><b>${LEVEL[p]}</b></p>${free||!x?'':`<p>${when(x.due)} 한 번 더 나와요.</p>`}</div>`:st.a?`<div class="pickb">${st.h?b('pick',v(1),LEVEL[1]):b('pick',v(0),LEVEL[0])}${b('pick',v(-1),LEVEL[-1])}</div>`
   :`<div class="pickb">${q.hint&&!st.h?b('peek','h|'+v(''),'힌트 보기'):''}${b('peek','a|'+v(''),'답 보기')}</div>`}`};
 const ques=({m:id,k,t},p,o,many,free,st)=>{const q=askOf({m:id,k,t}),m=S.mats.find(x=>x.id===id),x=S.rv[id]?.no?.[k],ans=p!=null,v=n=>many?esc(n+'|'+k):n;
  if(q.recall)return recall(q,x,p,v,free,st);
