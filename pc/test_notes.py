@@ -4,7 +4,7 @@ def raw(**k):
     it = {"n": "물", "p": "물 {550ml}를 [센 불]로", "q": "물은 550ml 넣고 센 불로", "blanks": [{"a": "550ml", "wrong": ["500ml", "450ml", "650ml"]}, {"a": "센 불", "wrong": ["약한 불", "중간 불", "꺼진 불"]}]}
     return {"goal": "", "sub": "소개", "blocks": [{"type": "steps", "t": "순서", "items": [{**it, **k}, {"n": "스프", "p": "먼저", "q": "스프를 먼저 넣으면"}]}]}
 n, bad = notes.build(raw(), SRC)
-assert not bad and n["b"][0]["l"][0]["sec"] == 4 and n["b"][0]["l"][1]["sec"] == 50 and n["b"][0]["id"] == "a" and n["once"], (n, bad)
+assert not bad and n["b"][0]["l"][0]["sec"] == 4 and n["b"][0]["l"][1]["sec"] == 50 and n["b"][0]["id"] == "a", (n, bad)
 assert "[0:00]" in notes.listing(SRC) and "[0:30]" in notes.listing(SRC)
 n, bad = notes.build(raw(q="없는 문장입니다 정말로"), SRC); assert n is None and "찾지 못했" in bad[0]
 n, bad = notes.build(raw(p="물 {550ml"), SRC); assert any("짝" in b for b in bad) and n is None
@@ -24,6 +24,14 @@ n3, bad = notes.build(en(), EN); assert not bad and n3["b"][1]["l"][0][1].starts
 _, bad = notes.build(en(p="offer {tangible} benefits"), EN); assert any("통째로" in b for b in bad)
 _, bad = notes.build(en(a="Not really. I'd rather spend"), EN); assert any("핵심 표현" in b for b in bad)
 _, bad = notes.build(en(a="{I'd rather spend my budget} and offer tangible benefits"), EN); assert not any("다른 곳에" in b for b in bad)
+# 카드의 수와 양
+r = raw(); r["blocks"] = [{**r["blocks"][0], "t": f"순서 {i}"} for i in range(9)]
+_, bad = notes.build(r, SRC); assert any("카드가 9장" in b for b in bad)
+for b in r["blocks"][2:]: b["more"] = True
+n, bad = notes.build(r, SRC); assert not any("장입니다" in b for b in bad) and n["b"][2]["more"] and "more" not in n["b"][1], bad
+r = raw(p="{물} {550ml}를 {센} {불}로"); r["blocks"][0]["items"] *= 2
+_, bad = notes.build(r, SRC); assert any("4항목입니다" in b for b in bad) and any("2~3개만" in b for b in bad), bad
+r = raw(p="물"); _, bad = notes.build(r, SRC); assert any("빈칸이 없습니다" in b for b in bad)
 import json, sys
 if len(sys.argv) > 1: json.dump(n, open(sys.argv[1], "w"))
 print("ok")

@@ -15,6 +15,7 @@ SCHEMA = {"type": "object", "additionalProperties": False, "required": ["goal", 
         "items": {"type": "array", "items": ITEM},
         "head": {"type": "array", "items": S, "minItems": 3, "maxItems": 3},
         "groups": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["t", "items"], "properties": {"t": S, "items": {"type": "array", "items": ITEM}}}},
+        "more": {"type": "boolean", "description": "true면 카드가 아니라 더 보기에만 나온다"},
         "tone": {"enum": ["fix", "here"]},
         "choices": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["t", "step"], "properties": {"t": S, "step": {"type": "integer", "description": "steps 항목 번호, 1부터"}}}}}}}}}
 FIELDS = {"talk": "nkp", "steps": "nps", "pairs": "np", "table": "nabc", "text": "p", "fold": "p"}
@@ -118,7 +119,25 @@ def build(raw, src):
             kept.append((n, v, at, x["q"], wrong))
         return kept
 
+    # 카드의 수와 양. fold와 pick은 늘 더 보기에만 나온다
+    decks = [b for b in raw["blocks"] if b["type"] not in ("fold", "pick") and not b.get("more")]
+    if not decks:
+        bad.append("카드가 한 장도 없습니다. 꼭 기억할 조각은 more 없이 쓰세요.")
+    if len(decks) > 7:
+        bad.append(f"카드가 {len(decks)}장입니다. 가장 중요한 5장 안팎(많아도 7장)만 남기고 나머지 조각은 more를 true로 하세요.")
+    for b in decks:
+        l = [x for g in b.get("groups") or [] for x in g["items"]] if b["type"] == "table" else b.get("items") or []
+        top = {"table": 4, "talk": 1}.get(b["type"], 3)
+        if len(l) > top:
+            bad.append(f"'{b['t']}': 카드 한 장에 {len(l)}항목입니다. {top}항목까지만 남기고 나머지는 more 조각으로 옮기세요.")
+        marks = [m for x in l for k in BLANK[b["type"]] for m in RE.findall(str(x.get(k) or ""))]
+        if not marks:
+            bad.append(f"'{b['t']}': 카드에 빈칸이 없습니다. 가장 중요한 말에 빈칸을 두세요.")
+        if sum(bool(a) for a, _ in marks) > 3:
+            bad.append(f"'{b['t']}': {{말}}은 카드마다 2~3개만 씁니다. 덜 중요한 것은 [말]로 바꾸거나 빈칸을 없애세요.")
+
     for b in raw["blocks"]:
+        more = {"more": True} if b.get("more") else {}
         ty, bid = b["type"], IDS[len(out)]
         where = f"'{b['t']}'"
         sec = lambda at: {"sec": at} if src["unit"] == "sec" else {}
@@ -138,7 +157,7 @@ def build(raw, src):
                         opts.update({f"{bid}{len(g)}_{i}{f}-{n}": o for (f, n), o in wrong.items()})
                     g.append({"t": clean(x["t"]), "l": [{**{a: c for a, c in v.items() if c}, **sec(at)} for _, v, at, *_ in k]})
             if g:
-                out.append({"type": ty, "id": bid, "t": clean(b["t"]), "head": [clean(h) for h in b["head"]], "g": g})
+                out.append({"type": ty, "id": bid, "t": clean(b["t"]), "head": [clean(h) for h in b["head"]], "g": g, **more})
             continue
         k = items(b, where, b.get("items"))
         if not k:
@@ -146,7 +165,7 @@ def build(raw, src):
         for i, (_, _, at, q, wrong) in enumerate(k):
             evid[f"{bid}{i}"] = [at, q]
             opts.update({f"{bid}{i}{f if ty == 'steps' else ''}-{n}": o for (f, n), o in wrong.items()})
-        o = {"type": ty, "id": bid, "t": clean(b["t"])}
+        o = {"type": ty, "id": bid, "t": clean(b["t"]), **more}
         if ty == "steps":
             o["l"] = [{**v, **sec(at)} for _, v, at, *_ in k]
             steps = steps or {n + 1: i for i, (n, *_) in enumerate(k)}
@@ -174,16 +193,14 @@ def build(raw, src):
     # 빈칸 검사
     texts = [t for o in final for t in strings(o)]
     words = [a or c for t in texts for a, c in RE.findall(t)]
-    # talk의 답은 복습할 때 통째로 가려지므로 다른 빈칸의 답이 들어 있어도 된다
-    seen = norm(" ".join([raw["sub"], *(RE.sub(" ", t) for o in final for t in (strings({**o, "l": [x[:2] for x in o["l"]]}) if o["type"] == "talk" else strings(o)))]))
+    # talk의 답에는 다른 빈칸의 답이 들어 있어도 되고, 더 보기는 문제를 풀 때 보이지 않는다
+    seen = norm(" ".join([raw["sub"], *(RE.sub(" ", t) for o in final if not o.get("more") for t in (strings({**o, "l": [x[:2] for x in o["l"]]}) if o["type"] == "talk" else strings(o)))]))
     for w in dict.fromkeys(words):
         if len(norm(w)) >= 3 and norm(w) in seen:
             bad.append(f"빈칸 '{w}'의 답이 노트의 다른 곳에 그대로 보입니다. 다른 말로 바꾸거나 빈칸을 옮기세요.")
     if not words:
         bad.append("빈칸이 하나도 없습니다.")
     note = {"sub": re.sub(r"[{}\[\]]", "", clean(raw["sub"])), "from": src["from"], "b": final, "o": opts, "ev": evid}
-    if len(words) < 12:
-        note["once"] = True
     if not words or lost * 3 > total or len(json.dumps(note, ensure_ascii=False).encode()) > 200_000:
         note = None
     return note, bad
