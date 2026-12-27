@@ -166,7 +166,7 @@ def build(raw, src):
             bad.append(f"'{b['t']}': claim을 적으세요. 첫 주장이 외국어 문장으로 있으면 빈 글, 한국어로만 있으면 그 주장입니다.")
         if not b.get("lead"):
             bad.append(f"'{b['t']}': 카드 첫머리의 배경 설명(lead)을 한두 문장으로 적으세요.")
-        said = re.search(f"({'|'.join(COUNT)}|\\d+) ?(?:가지|단계)", b["t"])
+        said = re.search(f"({'|'.join(COUNT)}|\\d+) ?(?:가지|단계|종류)", b["t"])
         if said and b["type"] in ("steps", "pairs") and len(l) != (COUNT.index(said[1]) + 2 if said[1] in COUNT else int(said[1])):
             bad.append(f"'{b['t']}': 제목의 개수와 항목 수({len(l)})가 다릅니다. 목록에 들지 않는 것은 lead나 설명으로 옮기고, 빠진 것이 있으면 채우세요.")
         k = WHY.get(b["type"])

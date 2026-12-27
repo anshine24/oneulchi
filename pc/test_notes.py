@@ -32,7 +32,7 @@ for b in r["blocks"][2:]: b["more"] = True
 n, bad = notes.build(r, SRC); assert not any("장입니다" in b for b in bad) and n["b"][2]["more"] and "more" not in n["b"][1], bad
 r = raw(); r["blocks"][0]["items"] *= 4
 _, bad = notes.build(r, SRC); assert any("8항목입니다" in b for b in bad), bad
-r = raw(); r["blocks"][0]["t"] = "세 가지 점검"; _, bad = notes.build(r, SRC); assert "개수와" in bad[0], bad
+r = raw(); r["blocks"][0]["t"] = "세 종류의 점검"; _, bad = notes.build(r, SRC); assert "개수와" in bad[0], bad
 r["blocks"][0]["t"] = "2단계로 끓이기"; _, bad = notes.build(r, SRC); assert not bad, bad
 # 설명
 assert n3["d"] == {"a0": "두루 쓴다"} and n3["b"][0]["lead"] and "x" not in str(n3["b"][0]["l"]), n3

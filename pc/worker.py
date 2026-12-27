@@ -384,6 +384,7 @@ def main():
         logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
         a = sys.argv[sys.argv.index("--try") + 1:]
         m = json.loads(Path(a[0]).read_text("utf-8"))
+        m.pop("ask", None)  # 시험은 늘 노트부터 새로 쓴다
         d = DATA / m["id"]
         d.mkdir(exist_ok=True)
         if m["k"] == "book":
