@@ -534,6 +534,12 @@ Store.connect({merge,
   if(full.length){const v=sheet.open&&$('[data-memo]')?.dataset.memo;if(full.includes(v)&&!$('#say').value)ACT.memo(v);toast(full.rough?'다듬지 못해 읽은 글을 그대로 메모에 채웠어요':'찍은 글을 메모에 채웠어요')}},
  onState(l){const was=link.s;link=l;showLink();if(!S)render();else if(l.s==='error'&&was!=='error')toast('저장하지 못했어요. 연결을 확인해 주세요')}
 }).then(s=>{store=s;save()});
-if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+// 휴대폰은 앱을 닫지 않고 뒤에 두었다가 다시 보여 주므로, 돌아올 때마다 새 버전이 있는지 묻고 있으면 스스로 새로 연다
+// 적거나 올리는 중이면 미루었다가, 화면을 떠나거나 다시 돌아올 때 연다. 보던 자리와 풀던 문제는 기기에 남아 있다
+if('serviceWorker'in navigator){const sw=navigator.serviceWorker;let old=!!sw.controller,stale=false,seen=Date.now();
+ const idle=()=>!sheet.open&&!$('#cam')?.open&&!sending&&!Book.sending()&&!store?.unsent()&&!document.activeElement?.matches('input,textarea')&&$('#player').hidden;
+ const renew=()=>{if(stale&&idle()){stale=false;save();location.reload()}};
+ sw.addEventListener('controllerchange',()=>{if(!old){old=true;return}stale=true;if(document.hidden||Date.now()-seen<15000)renew()});
+ sw.register('sw.js').then(r=>document.addEventListener('visibilitychange',()=>{if(!document.hidden){seen=Date.now();r.update().catch(()=>{})}renew()})).catch(()=>{})}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)store?.flush();else if(S)render()});
 }
