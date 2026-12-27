@@ -21,12 +21,12 @@ SCHEMA = {"type": "object", "additionalProperties": False, "required": ["goal", 
         "more": {"type": "boolean", "description": "true면 카드가 아니라 더 보기에만 나온다"},
         "tone": {"enum": ["fix", "here"]},
         "choices": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["t", "step"], "properties": {"t": S, "step": {"type": "integer", "description": "steps 항목 번호, 1부터"}}}}}}}}}
-FIELDS = {"talk": "nkpx", "steps": "nps", "pairs": "npx", "table": "nabc", "text": "px", "fold": "p"}
-WHY = {"steps": "s", "table": "c", "pairs": "x", "talk": "x"}  # 항목마다 설명을 적는 칸
+FIELDS = {"talk": "nkp", "steps": "nps", "pairs": "npx", "table": "nabc", "text": "px", "fold": "p"}
+WHY = {"steps": "s", "table": "c", "pairs": "x"}  # 빈칸이 있는 항목의 설명 칸. talk는 lead만 쓴다
 NEED = {"talk": "nkp", "steps": "np", "pairs": "np", "table": "nab", "text": "p", "fold": "p"}
 # 빈칸을 둘 수 있는 곳
 BLANK = {"talk": "p", "steps": "ps", "pairs": "p", "table": "nabc", "text": "p", "fold": ""}
-MOST, FIT = 9, {"talk": 4}  # 카드 수, 카드 한 장의 항목 수(그 밖은 6). docs/note.js와 같은 값
+MOST, FIT = 9, 6  # 카드 수, 카드 한 장의 항목 수. docs/note.js와 같은 값
 RE = re.compile(r"\{(.+?)\}|\[(.+?)\]")
 IDS = "abcdefghjklmnop"  # i는 앱이 맨 위 한 줄에 쓴다
 
@@ -111,10 +111,6 @@ def build(raw, src):
                     bad.append(f"{here}: {k} 칸에는 빈칸을 두지 않습니다.")
                     t = re.sub(r"[{}\[\]]", "", t)
                 v[k] = t
-            if b["type"] == "talk" and not RE.search(v["p"]):
-                bad.append(f"{here}: 답(p)에서 꼭 써야 할 핵심 표현을 빈칸으로 표시하세요.")
-                lost += 1
-                continue
             if b["type"] == "pairs" and raw.get("kind") == "language" and not re.search("[가-힣]", v["p"]) and re.search(r"[A-Za-z]{2}", RE.sub("", v["p"])):
                 bad.append(f"{here}: 외울 표현은 일부가 아니라 통째로 한 빈칸에 넣으세요: {v['p']}")
             at = find(x["q"])
@@ -153,9 +149,8 @@ def build(raw, src):
             bad.append(f"줄기 {n + 1}번 '{f}'이 카드에 없습니다. 맞는 카드에 넣고 그 카드의 flow에 번호를 적으세요.")
     for b in decks:
         l = [x for g in b.get("groups") or [] for x in g["items"]] if b["type"] == "table" else b.get("items") or []
-        top = FIT.get(b["type"], 6)
-        if len(l) > top:
-            bad.append(f"'{b['t']}': 카드 한 장에 {len(l)}항목입니다. {top}항목까지 됩니다. 겹치는 항목을 합치거나, 이야기가 바뀌는 곳에서 카드를 나누세요. 흐름에 필요한 항목은 빼지 않습니다.")
+        if len(l) > FIT:
+            bad.append(f"'{b['t']}': 카드 한 장에 {len(l)}항목입니다. {FIT}항목까지 됩니다. 겹치는 항목을 합치거나, 이야기가 바뀌는 곳에서 카드를 나누세요. 흐름에 필요한 항목은 빼지 않습니다.")
         marks = [m for x in l for k in BLANK[b["type"]] for m in RE.findall(str(x.get(k) or ""))]
         if not b.get("lead"):
             bad.append(f"'{b['t']}': 카드 첫머리의 배경 설명(lead)을 한두 문장으로 적으세요.")

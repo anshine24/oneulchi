@@ -22,7 +22,7 @@ def en(p="{offer tangible benefits}", a="Not really. {I'd rather spend my budget
         {"type": "talk", "t": "파트 1", "lead": "짧게 답한다", "items": [{"n": "Do you like shopping?", "k": "아니다 · 의미 있는 데 쓰고 싶다", "p": a, "x": "패션 질문에도 쓴다", "q": "I'd rather spend my budget", "blanks": w3("I'd rather spend my budget")}]}]}
 n3, bad = notes.build(en(), EN); assert not bad and n3["b"][1]["l"][0][1].startswith("아니다") and not n3["o"], (n3, bad)
 _, bad = notes.build(en(p="offer {tangible} benefits"), EN); assert any("통째로" in b for b in bad)
-_, bad = notes.build(en(a="Not really. I'd rather spend"), EN); assert any("핵심 표현" in b for b in bad)
+_, bad = notes.build(en(a="Not really. I'd rather spend"), EN); assert any("빈칸이 없습니다" in b for b in bad)
 _, bad = notes.build(en(a="{I'd rather spend my budget} and offer tangible benefits"), EN); assert not any("다른 곳에" in b for b in bad)
 # 카드의 수와 양
 r = raw(); r["blocks"] = [{**r["blocks"][0], "t": f"순서 {i}"} for i in range(12)]
@@ -33,8 +33,8 @@ r = raw(p="{물} {550ml}를 {센} {불}로"); r["blocks"][0]["items"] *= 4
 _, bad = notes.build(r, SRC); assert any("8항목입니다" in b for b in bad) and any("2~3개만" in b for b in bad), bad
 r = raw(p="물"); _, bad = notes.build(r, SRC); assert any("빈칸이 없습니다" in b for b in bad)
 # 설명
-assert n3["d"] == {"a0": "두루 쓴다", "b0": "패션 질문에도 쓴다"} and n3["b"][0]["lead"] and "x" not in str(n3["b"][0]["l"]), n3
-r = en(); del r["blocks"][0]["lead"], r["blocks"][1]["items"][0]["x"]
+assert n3["d"] == {"a0": "두루 쓴다"} and n3["b"][0]["lead"] and "x" not in str(n3["b"][0]["l"]), n3
+r = en(); del r["blocks"][0]["lead"], r["blocks"][0]["items"][0]["x"]
 _, bad = notes.build(r, EN); assert any("lead" in b for b in bad) and any("x에 까닭" in b for b in bad), bad
 r = raw(); r["blocks"][0]["items"][1]["s"] = "물은 550ml가 맞다"
 _, bad = notes.build(r, SRC); assert any("다른 답 '550ml'" in b for b in bad), bad
