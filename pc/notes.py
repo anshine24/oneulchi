@@ -233,7 +233,7 @@ def build(raw, src):
     words = [a or c for t in texts for a, c in RE.findall(t)]
     # talk의 답에는 다른 빈칸의 답이 들어 있어도 되고, 더 보기는 문제를 풀 때 보이지 않는다
     seen = norm(" ".join([raw["sub"], *(RE.sub(" ", t) for o in final if not o.get("more") for t in (strings({**o, "l": [x[:2] for x in o["l"]]}) if o["type"] == "talk" else strings(o)))]))
-    for w in dict.fromkeys(words):
+    for w in dict.fromkeys(a or c for o in final if not o.get("more") for t in strings(o) for a, c in RE.findall(t)):
         if len(norm(w)) >= 3 and norm(w) in seen:
             bad.append(f"빈칸 '{w}'의 답이 노트의 다른 곳에 그대로 보입니다. 본문은 고치지 말고 빈칸을 다른 말로 옮기세요.")
     if not words:

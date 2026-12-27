@@ -60,7 +60,7 @@ def build(raw, note, src):
             why = "같은 말에 같은 유형이 둘입니다. 하나만 남기세요."
         elif not q or len({*map(norm, o)} - {""}) != 4:
             why = "질문과 서로 다른 선지 네 개가 필요합니다."
-        elif re.search(r"이 (글|문단|영상|자료|방법|답안|카드)(?![가-힣]*들)", q):
+        elif re.search(r"(?<![가-힣])이 (글|문단|영상|자료|방법|답안|카드)(?![가-힣]*들)", q):
             why = "'이 글', '이 방법'이라고 하지 말고 무엇인지 이름을 적으세요."
         elif "__" in q or any(find(s) is None for s in re.findall(r"[A-Za-z][A-Za-z',]*(?: [A-Za-z][A-Za-z',]*){3,}", q) if norm(s) not in own):
             why = "질문에 자료에 없는 외국어 문장이나 구멍 낸 문장이 있습니다. 상황을 한국어로 쓰세요."
@@ -74,8 +74,8 @@ def build(raw, note, src):
             why = f"s를 자료에서 찾지 못했습니다. 이어진 한 부분을 글자 그대로 옮기세요: {x['s'][:60]}"
         elif foreign(a) and any(norm(v) not in own for v in o):
             why = "외국어 선지는 모두 '노트의 표현'에 있는 것을 글자 그대로 쓰세요."
-        elif not foreign(a) and len(a) > max(map(len, w)):
-            why = "정답이 가장 깁니다. 틀린 선지 하나 이상을 정답만큼 길게 쓰세요."
+        elif not foreign(a) and len(a) > max(map(len, w)) + 3:
+            why = "정답이 눈에 띄게 깁니다. 네 선지의 길이를 비슷하게 맞추세요."
         if why:
             bad.append(f"{i} {k} '{q[:30]}': {why}")
         else:
