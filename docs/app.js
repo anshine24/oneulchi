@@ -120,6 +120,8 @@ const wrong=()=>ready().flatMap(m=>Object.entries(S.rv[m.id].no||{}).filter(([k,
 // 풀던 문제 qz = {t:'no' 오답 복습, d 날짜, l:[{m,k 말 번호,t 유형}], i, pick, log, o}
 // 카드 복습은 {t:'cards', d, i, l:[{m,c 카드, seen 본 적 있음, ks:[말 번호], a:{말 번호:고른 선지}, o:{말 번호:선지 순서}, t:{말 번호:유형}}]}. 카드 한 장과 그 문제가 한 화면에 있다
 const qlive=t=>S.qz?.t===t&&S.qz.d===day()&&S.qz.i<S.qz.l.length;
+// 복습 기록을 처음으로 되돌리면, 되돌리기 전에 이 기기에서 풀던 문제는 버린다
+const stale=z=>z?.t==='cards'?z.l.some((c,i)=>(c.seen||i<z.i)&&cardOf(c)&&!S.rv[c.m]?.card?.[c.c]):z?.t==='no'&&z.l.slice(z.i+(z.pick!=null)).some(c=>!S.rv[c.m]?.no?.[c.k]);
 const drilled=()=>(S.logs[day()]?.a||[]).filter(l=>l.r==='quiz').length;
 const woItems=()=>{const l=W().items,s=l.filter(x=>x.short);return isBusy()?(s.length?s:l.slice(0,2)):l};
 const woMin=k=>isBusy()?10:+(S.plan.min?.[k]??S.plan.min)||0;
@@ -513,7 +515,7 @@ sheet.addEventListener('close',()=>document.body.append(toastEl));
 addEventListener('hashchange',()=>{sheet.open&&sheet.close();render()});
 render();
 Store.connect({merge,
- onData(rows){if(!rows){S=null;cur='';sheet.open&&sheet.close();return}const k=keep(),first=!S;S={...fromRows(rows),...k};if(first){cur='';setTimeout(takeShared)}const full=fill();Book.slim(m=>S.notes[m.id]&&!stage(m));render();sweep();showScans();
+ onData(rows){if(!rows){S=null;cur='';sheet.open&&sheet.close();return}const k=keep(),first=!S;S={...fromRows(rows),...k};if(stale(S.qz))S.qz=null;if(first){cur='';setTimeout(takeShared)}const full=fill();Book.slim(m=>S.notes[m.id]&&!stage(m));render();sweep();showScans();
   if(full.length){const v=sheet.open&&$('[data-memo]')?.dataset.memo;if(full.includes(v)&&!$('#say').value)ACT.memo(v);toast(full.rough?'다듬지 못해 읽은 글을 그대로 메모에 채웠어요':'찍은 글을 메모에 채웠어요')}},
  onState(l){const was=link.s;link=l;showLink();if(!S)render();else if(l.s==='error'&&was!=='error')toast('저장하지 못했어요. 연결을 확인해 주세요')}
 }).then(s=>{store=s;save()});
