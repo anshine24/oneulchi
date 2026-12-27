@@ -16,11 +16,11 @@ const kept=new WeakMap(),once=(note,k,f)=>{let o=kept.get(note);if(!o)kept.set(n
 const flat=b=>b.type==='table'?b.g.flatMap((g,j)=>g.l.map((x,i)=>({x,i,j,g}))):b.type==='pick'||b.type==='exam'?[]:(b.l||[]).map((x,i)=>({x,i}));
 const PART={steps:['n','p','s'],pairs:['l',''],talk:['q','k',''],table:['n','a','b','c']};
 const rowsOf=note=>once(note,'rows',()=>[{id:'i',b:{type:'sub'},x:note.sub,i:0,c:['i']},...note.b.flatMap((b,n)=>flat(b).map(r=>{const id=b.type==='table'?`${b.id}${r.j}_${r.i}`:(b.id||'~'+n+'.')+r.i;return{...r,b,id,c:(PART[b.type]||['']).map(p=>id+p).concat(note.d?.[id]?id+'x':[])}}))]);
-// ── 카드 ── 한 장에 여섯 줄까지(답안은 넷), 노트마다 아홉 장까지. 자료의 흐름이 카드만으로 처음부터 끝까지 이어져야 하므로 줄을 너무 적게 자르지 않는다. cards가 없으면 중요한 말({말})이 있는 줄을 먼저 고른다
-const MOST=9,FIT={talk:4};
+// ── 카드 ── 한 장에 여섯 줄까지, 노트마다 아홉 장까지. 자료의 흐름이 카드만으로 처음부터 끝까지 이어져야 하므로 줄을 너무 적게 자르지 않는다. cards가 없으면 중요한 말({말})이 있는 줄을 먼저 고른다
+const MOST=9,FIT=6;
 const base=note=>once(note,'base',()=>{const all=rowsOf(note);
  if(note.cards)return note.cards.map(c=>({id:c.id,t:c.t,lead:c.lead&&c.id+'.lead',rows:c.r.map(id=>all.find(r=>r.id===id)).filter(Boolean)})).filter(c=>c.rows.length);
- return note.b.filter(b=>b.type!=='fold'&&!b.more&&flat(b).length).slice(0,MOST).map(b=>{const l=all.filter(r=>r.b===b),core=r=>r.c.some(id=>cells(note)[id]?.w.some(w=>w.core)),got=[...l.filter(core),...l.filter(r=>!core(r))].slice(0,FIT[b.type]||6);return{id:'k.'+b.id,t:b.t,lead:b.lead&&'k.'+b.id+'.lead',rows:l.filter(r=>got.includes(r))}})});
+ return note.b.filter(b=>b.type!=='fold'&&!b.more&&flat(b).length).slice(0,MOST).map(b=>{const l=all.filter(r=>r.b===b),core=r=>r.c.some(id=>cells(note)[id]?.w.some(w=>w.core)),got=[...l.filter(core),...l.filter(r=>!core(r))].slice(0,FIT);return{id:'k.'+b.id,t:b.t,lead:b.lead&&'k.'+b.id+'.lead',rows:l.filter(r=>got.includes(r))}})});
 // "더 보기"에서 형광 표시한 줄은 세 줄씩 묶어 카드로 더한다
 function cards(note,rv){const l=base(note),on=inks(note,rv),x=rowsOf(note).filter(r=>r.c.some(id=>on[id])&&!l.some(c=>c.rows.includes(r))),o=[];
  for(let i=0;i<x.length;i+=3)o.push({id:'more.'+i/3,t:'더 보기에서 고른 것',rows:x.slice(i,i+3),extra:true});return[...l,...o]}
@@ -113,6 +113,7 @@ function hides(note,rv,card){const k=keys(note,rv,card),l=[...k.own,...k.mint];r
 // ── 그리기 ── card가 있으면 카드 한 장, 없으면 "더 보기"(노트 전체를 조각마다 접어서)
 // o.hide={open,miss}면 가리고 보기, o.done={말 번호:맞았는지}면 문제를 푼 뒤의 카드, 둘 다 없으면 읽으며 형광 표시하기
 // 표(table)는 개념을 견줄 때만 쓴다. 두 칸짜리(pairs)는 물음과 답을 위아래로 놓고, 외국어 표현은 표현을 크게, 뜻을 작게 보인다
+// 답안(talk)은 steps처럼 번호를 붙여 이어 읽게 한다. 다른 조각과 섞인 카드에서는 순서가 끊기므로 번호를 뺀다
 function html(note,rv,card,o){
  const c=cells(note),spot={};
  const link=(s,n)=>s!=null&&o.vid?` <a class="at" href="https://youtu.be/${encodeURIComponent(o.vid)}?t=${+s}" target="_blank" rel="noopener" aria-label="${esc(n)} 영상 보기">${mm(+s)}</a>`:'';
@@ -133,7 +134,8 @@ function html(note,rv,card,o){
   steps:(b,l)=>`<ol>${l.map(({x,i,id})=>`<li class="${b===st&&on.includes(i)?pick.tone:''}"><b>${i+1}</b><div><strong>${M(id+'n')}</strong>${link(x.sec,x.n)}<p>${M(id+'p')}</p>${x.s?`<p class="dd">${M(id+'s')}</p>`:''}${D(id)}</div></li>`).join('')}</ol>`,
   pairs:(b,l)=>`<div class="qa">${l.map(({id})=>/[가-힣]/.test(c[id]?.x)?`<div><p class="s">${M(id+'l')}</p><p class="an">${M(id)}</p>${D(id)}</div>`:`<div><p class="an">${M(id)}</p><p class="mean">${M(id+'l')}</p>${D(id)}</div>`).join('')}</div>`,
   table:(b,l)=>`${b.flow&&!card?`<p class="flow">${b.flow.map(x=>`<span>${esc(x)}</span>`).join('')}</p>`:''}<div class="chk"><div class="h">${b.head.map(x=>`<span>${esc(x)}</span>`).join('')}</div>${l.map(({x,g,id},n)=>`${n&&l[n-1].g===g?'':`<p class="gp">${esc(g.t)}</p>`}<div><b>${M(id+'n')}${link(x.sec,'이 항목')}</b><span>${M(id+'a')}</span><span>${M(id+'b')}</span>${x.c?`<p class="s">${M(id+'c')}</p>`:''}${D(id)}</div>`).join('')}</div>`,
-  talk:(b,l)=>`<div class="talk">${l.map(({id})=>`<div><p class="ask">${M(id+'q')}</p><div class="say"><p class="s">${M(id+'k')}</p><p>${M(id)}</p></div>${D(id)}</div>`).join('')}</div>`,
+  talk:(b,l)=>{const li=({id},n)=>`${n==null?'<div>':`<li><b>${n+1}</b><div>`}<strong>${M(id+'q')}</strong><p class="s">${M(id+'k')}</p><p>${M(id)}</p>${D(id)}</div>${n==null?'':'</li>'}`;
+   return l.length>1&&(!card||card.rows.length===l.length)?`<ol class="talk">${l.map(li).join('')}</ol>`:`<div class="talk">${l.map(r=>li(r)).join('')}</div>`},
   pick:b=>`<div class="chips ${b.tone}">${b.l.map((x,i)=>`<button data-a="fix" data-v="${i}" id="fix${i}" aria-pressed="${fix.includes(i)}">${esc(x[0])}</button>`).join('')}</div>`,
   exam:b=>o.ex?exam(b,o.ex):''};
  const draw=(b,l)=>(T[b.type]||((b,l)=>l.map(({id})=>`<div class="tx"><p class="ln">${M(id)}</p>${D(id)}</div>`).join('')))(b,l);

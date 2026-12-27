@@ -157,5 +157,5 @@ a.lk{display:inline-flex;align-items:center;min-height:44px;text-decoration:none
 .filebtn{position:relative;overflow:hidden;cursor:pointer}.filebtn input{position:absolute;inset:0;opacity:0;cursor:pointer}
 .cut img{width:56px;height:76px;object-fit:cover;border-radius:8px;display:block;background:var(--soft)}.cut.dim{opacity:.55}.cut .s{margin-top:6px}.cut .bad{color:var(--red);display:block}.cut .chips{margin-top:12px}
 .cutb{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:10px}.cutb .st b{min-width:78px;font-size:14px;text-align:center}.cutb .lk{font-size:14px}
-/* 말해 보는 답안은 묻고 답하는 말풍선으로 */
-.talk>div+div{margin-top:20px}.talk p{line-height:1.7}.talk .ask,.talk .say{padding:11px 14px;border-radius:16px;background:#2c2c2c}.talk .ask{width:fit-content;max-width:90%;border-bottom-left-radius:4px;font-weight:600}.talk .say{margin:8px 0 0 28px;border-bottom-right-radius:4px;background:#262626}.talk .say .s{margin-bottom:4px}
+/* 답안(talk): 번호와 줄 모양은 .nt ol을 함께 쓴다 */
+.talk p{line-height:1.7}.talk .s{margin-block:2px 4px}div.talk>div+div{margin-top:18px}
