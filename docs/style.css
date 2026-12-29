@@ -34,6 +34,7 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .big{display:flex;align-items:baseline;gap:8px;margin:14px 0 2px;font-weight:750;font-size:26px}
 .big b{font-size:104px;line-height:1;letter-spacing:-.05em;font-variant-numeric:tabular-nums}
 .hero p{color:var(--heroSub);margin-bottom:18px}
+.tally{display:flex;gap:32px;margin-top:18px}.tally dt{font-size:14px;color:var(--heroInk)}.tally dd{margin:0;font-size:22px;font-weight:750;font-variant-numeric:tabular-nums}
 .sw{display:flex;align-items:center;gap:10px;width:100%;margin-top:10px;color:var(--heroInk)}
 .sw i{width:46px;height:28px;border-radius:14px;background:color-mix(in srgb,var(--heroInk) 32%,transparent);position:relative;flex:none}
 .sw i::after{content:"";position:absolute;inset:4px auto 4px 4px;width:20px;border-radius:50%;background:#fff}
