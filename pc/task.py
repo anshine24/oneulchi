@@ -78,7 +78,7 @@ def build(raw, note, free=False):
             why.append("너무 깁니다. 문제와 답을 각각 300자 안쪽으로 줄이세요.")
         if "\n" not in q and len(q) > 60:
             why.append("문제의 상황과 물음을 줄바꿈으로 나누세요.")
-        if set(CIRCLE.findall(q)) - set(CIRCLE.findall(a)):
+        if not free and set(CIRCLE.findall(q)) - set(CIRCLE.findall(a)):
             why.append("문제의 ①②③마다 같은 번호로 답하세요.")
         if any(map(foreign, marks)) and "배운 표현" not in q:
             why.append("외국어 표현을 묻는 문제에는 '배운 표현으로'라고 적으세요. 없으면 다른 표현도 맞는 답이 됩니다.")
@@ -88,6 +88,6 @@ def build(raw, note, free=False):
             bad.append(f"카드 {i} '{b['t']}': " + " ".join(why))
         if not why or free and not broken:
             out["k." + i] = {"q": q, "a": a}
-    if len(light) * 3 > len(have) and len(light) > 1:
+    if not free and len(light) * 3 > len(have) and len(light) > 1:
         bad.append(f"light가 {len(light)}장으로 너무 많습니다. 판단이나 행동에 쓸 원칙이 있는 카드에는 문제를 만드세요.")
     return out, bad
