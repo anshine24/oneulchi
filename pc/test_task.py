@@ -16,6 +16,10 @@ for x, say in [({"rows": ["c0"]}, "줄 번호만"), ({"rows": []}, "줄 번호�
     out, bad = task.build({"cards": [{**A, **x}, B, C]}, NOTE); assert list(out) == ["k.c"] and say in bad[0], (x, bad)
 _, bad = task.build({"cards": [A, B, {**C, "a": "It {provides huge advantages}."}]}, NOTE); assert "노트에 없습니다" in bad[0], bad
 _, bad = task.build({"cards": [A, B, {**C, "q": "영어로 말해 보세요."}]}, NOTE); assert "배운 표현" in bad[0], bad
+# 요청으로 형식이 달라진 문제는 알리기만 하고, 화면에 낼 수 없는 것만 뺀다
+X = {**A, "q": "맞는 것은?\n① 산다\n② 피한다", "a": "② {피한다}"}
+out, bad = task.build({"cards": [X, B, {**C, "a": "{짝"}]}, NOTE, True); assert list(out) == ["k.a"] and len(bad) == 2, (out, bad)
+out, _ = task.build({"cards": [X, B, C]}, NOTE); assert "k.a" not in out
 _, bad = task.build({"cards": [A, B]}, NOTE); assert "빠졌습니다" in bad[0], bad
 _, bad = task.build({"cards": [{**B, "id": "a"}, B, C]}, NOTE); assert "너무 많습니다" in bad[0], bad
 print("ok")

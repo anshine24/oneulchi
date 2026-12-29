@@ -4,12 +4,13 @@ import json, re, unicodedata
 S = {"type": "string"}
 ITEM = {"type": "object", "additionalProperties": False, "required": ["q"], "properties": {
     "n": S, "p": S, "s": S, "a": S, "b": S, "c": S, "k": S, "x": {"type": "string", "description": "이해를 돕는 까닭, 맥락, 예시. 한두 문장"}, "q": {"type": "string", "description": "근거가 되는 자료 원문. 글자 그대로"}}}
-SCHEMA = {"type": "object", "additionalProperties": False, "required": ["goal", "kind", "flow", "title", "sub", "blocks"], "properties": {
+SCHEMA = {"type": "object", "additionalProperties": False, "required": ["goal", "kind", "flow", "title", "sub", "blocks", "reply"], "properties": {
     "goal": {"type": "string", "description": "이 자료로 무엇을 할 수 있게 되려는지 한 줄"},
     "kind": {"type": "string", "description": "자료 종류의 이름. 맞는 것이 없으면 common"},
     "flow": {"type": "array", "minItems": 1, "maxItems": 15, "description": "자료의 줄기를 처음부터 끝까지, 자료 순서대로 한 줄씩", "items": S},
     "title": {"type": "string", "description": "자료의 제목. 30자 안쪽"},
     "sub": S,
+    "reply": {"type": "string", "description": "요청을 어떻게 반영했는지. 요청이 없으면 빈 글"},
     "blocks": {"type": "array", "minItems": 1, "maxItems": 15, "items": {"type": "object", "additionalProperties": False, "required": ["type", "t"], "properties": {
         "type": {"enum": ["steps", "pairs", "table", "text", "fold", "pick", "talk"]}, "t": S,
         "items": {"type": "array", "items": ITEM},
