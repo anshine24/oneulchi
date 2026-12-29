@@ -3,7 +3,8 @@ import re
 
 from notes import RE, S, cards, clean, foreign, norm, unmark
 
-SCHEMA = {"type": "object", "additionalProperties": False, "required": ["cards"], "properties": {
+SCHEMA = {"type": "object", "additionalProperties": False, "required": ["cards", "reply"], "properties": {
+    "reply": {"type": "string", "description": "문제에 관한 요청을 어떻게 반영했는지. 없으면 빈 글"},
     "cards": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["id", "light", "rows", "a", "q"], "properties": {
         "id": {"type": "string", "description": "카드 번호"},
         "light": {"type": "boolean", "description": "true면 응용문제가 나오지 않는 카드. rows는 빈 목록, a와 q는 빈 글"},
@@ -37,15 +38,17 @@ def known(s, line_words):
     return not w or any(sum(any(x == y or min(len(x), len(y)) > 3 and x[:4] == y[:4] for y in l) for x in w) >= 0.7 * len(w) for l in line_words)
 
 
-def build(raw, note):
-    """({"k.카드": {q, a}}, 고칠 점 목록). 걸린 문제는 빠지고, 그 카드는 가볍게 보기가 된다."""
+def build(raw, note, free=False):
+    """({"k.카드": {q, a}}, 고칠 점 목록). 걸린 문제는 빠지고, 그 카드는 가볍게 보기가 된다.
+
+    free면 요청에 따라 형식이 달라질 수 있으므로, 화면에 낼 수 없는 것만 빼고 나머지는 알리기만 한다."""
     have, out, bad, light = {b["id"]: b for b in cards(note)}, {}, [], []
     line_words = [re.findall(r"[a-z']+", " ".join(rows(note, b).values()).lower().replace("’", "'")) for b in note["b"] if b["type"] not in ("fold", "pick")]
     got = {}
     for x in raw["cards"]:
         got.setdefault(x["id"].strip(), x)
     for i, b in have.items():
-        x, why = got.get(i), []
+        x, why, broken = got.get(i), [], False
         if not x:
             bad.append(f"카드 {i} '{b['t']}': 빠졌습니다. 문제를 만들거나 light를 true로 하세요.")
             continue
@@ -56,10 +59,12 @@ def build(raw, note):
         marks = MARK.findall(a)
         if not q or not a:
             why.append("q와 a를 모두 적으세요.")
+            broken = True
         if not x["rows"] or any(r.strip() not in rows(note, b) for r in x["rows"]):
             why.append("rows에는 이 카드의 줄 번호만 적으세요. 답은 이 카드에 있는 원칙이어야 합니다.")
         if re.search(r"[{}]", MARK.sub("", a)) or re.search(r"[{}]", q):
             why.append("{ }는 답에서 외울 핵심을 감쌀 때만 쓰고 짝을 맞춥니다.")
+            broken = True
         elif not 1 <= len(marks) <= 6:
             why.append("답의 외울 핵심을 { }로 하나에서 여섯 곳까지 감싸세요.")
         for m in marks:
@@ -81,7 +86,7 @@ def build(raw, note):
             why.append("문제에 카드나 노트 이야기를 쓰지 않습니다. 상황만 읽고 풀 수 있어야 합니다.")
         if why:
             bad.append(f"카드 {i} '{b['t']}': " + " ".join(why))
-        else:
+        if not why or free and not broken:
             out["k." + i] = {"q": q, "a": a}
     if len(light) * 3 > len(have) and len(light) > 1:
         bad.append(f"light가 {len(light)}장으로 너무 많습니다. 판단이나 행동에 쓸 원칙이 있는 카드에는 문제를 만드세요.")

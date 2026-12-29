@@ -169,7 +169,7 @@ def cut_book(m):
     n = len(texts)
     listing = "\n".join(f'<사진 번호="{i + 1}">\n{book.gist(t)}\n</사진>' for i, t in enumerate(texts))
     try:
-        out = ask_claude(f"책 제목: {named(m) or '적지 않음'}\n사진은 모두 {n}장입니다. 묶음으로 나누세요.\n{listing}", "cut.md", book.CUTS)
+        out = ask_claude(f"책 제목: {named(m) or '적지 않음'}\n사진은 모두 {n}장입니다. 묶음으로 나누세요.\n{listing}{wish(m)}", "cut.md", book.CUTS)
         t = notes.title(out["title"])
         return {"cuts": book.cuts(out["parts"], n), **({"t": t} if m.get("auto") and t else {})}
     except Exception as e:
@@ -272,6 +272,20 @@ def ask_note(prompt):
     return ask_claude(prompt, full, schema)
 
 
+def wish(m):
+    """담은 사람이 적은 요청. 처음 적은 것과, 노트를 보고 고쳐 달라고 한 것."""
+    l = [x for x in [m.get("req"), *(m.get("more") or [])] if x]
+    if not l:
+        return ""
+    book = " 책이나 긴 글 전체에 대해 적은 것이라, 이 자료에 없는 내용에 관한 말은 넘기세요." if m.get("book") or m["k"] == "book" else ""
+    return f"\n\n요청(자료를 담은 사람이 적음. 서로 다르면 뒤의 것이 최근).{book}\n" + "\n".join("- " + x for x in l) + "\n"
+
+
+def again(m, bad, what):
+    skip = " 요청대로 하느라 걸린 것은 그대로 두세요." if wish(m) else ""
+    return f"검사에서 걸린 곳입니다. 이곳만 고쳐 {what}.{skip}\n" + "\n".join("- " + b for b in bad)
+
+
 def write_note(m, src):
     text = notes.listing(src)
     if len(text) > 400_000:
@@ -288,14 +302,13 @@ def write_note(m, src):
     if m.get("more"):
         if old.exists():
             prompt += f"\n지난번에 쓴 노트:\n{old.read_text('utf-8')}\n"
-        prompt += "\n담은 사람이 고쳐 달라고 한 것(뒤의 것이 최근):\n" + "\n".join("- " + x for x in m["more"]) + "\n"
-    prompt += "\n이 자료로 요약노트를 만드세요."
+    prompt += wish(m) + "\n이 자료로 요약노트를 만드세요."
     raw = ask_note(prompt)
     note, bad = notes.build(raw, src)
     log.info("kind %s", raw.get("kind"))
     if bad:
         log.info("first draft problems: %d", len(bad))
-        raw2 = ask_note(prompt + f"\n\n직전에 쓴 노트:\n{json.dumps(raw, ensure_ascii=False)}\n\n검사에서 걸린 곳입니다. 이곳만 고쳐 전체를 다시 쓰세요.\n" + "\n".join("- " + b for b in bad))
+        raw2 = ask_note(prompt + f"\n\n직전에 쓴 노트:\n{json.dumps(raw, ensure_ascii=False)}\n\n" + again(m, bad, "전체를 다시 쓰세요"))
         note2, bad2 = notes.build(raw2, src)
         if note2 and (not note or len(bad2) <= len(bad)):
             raw, note, bad = raw2, note2, bad2
@@ -303,7 +316,7 @@ def write_note(m, src):
     if not note:
         raise Stop("자료의 글에 근거한 노트를 만들지 못했어요. 다시 시도해 보세요.")
     old.write_text(json.dumps(raw, ensure_ascii=False), "utf-8")
-    note["title"] = notes.title(raw.get("title"))
+    note["title"], note["re"] = notes.title(raw.get("title")), notes.clean(raw.get("reply")) if wish(m) else ""
     draft.write_text(json.dumps({"ask": m.get("ask"), "note": note}, ensure_ascii=False), "utf-8")
     note["task"] = write_tasks(m, note, text)
     return note
@@ -311,20 +324,22 @@ def write_note(m, src):
 
 def write_tasks(m, note, text):
     """카드마다 응용문제 하나. 앱은 문제 없이는 복습을 낼 수 없으므로, 부르지 못하면 자료를 통째로 다시 시도한다."""
-    prompt = task.ask(note, text)
-    if m.get("more"):
-        prompt += "\n\n담은 사람이 고쳐 달라고 한 것. 문제에 관한 것이면 따르세요(뒤의 것이 최근):\n" + "\n".join("- " + x for x in m["more"])
+    prompt = task.ask(note, text) + wish(m)
     raw = ask_claude(prompt, "task.md", task.SCHEMA)
-    out, bad = task.build(raw, note)
+    out, bad = task.build(raw, note, bool(wish(m)))
     log.info("task: %d of %d, problems %d", len(out), len(notes.cards(note)), len(bad))
     if bad:
         log.info("task problems: %s", " / ".join(b[:120] for b in bad))
-        raw = ask_claude(prompt + f"\n\n직전에 만든 문제:\n{json.dumps(raw, ensure_ascii=False)}\n\n검사에서 걸린 곳입니다. 이곳만 고쳐 전체를 다시 쓰세요.\n" + "\n".join("- " + b for b in bad), "task.md", task.SCHEMA)
-        out2, bad = task.build(raw, note)
+        raw = ask_claude(prompt + f"\n\n직전에 만든 문제:\n{json.dumps(raw, ensure_ascii=False)}\n\n" + again(m, bad, "전체를 다시 쓰세요"), "task.md", task.SCHEMA)
+        out2, bad = task.build(raw, note, bool(wish(m)))
         out = {**out, **out2}
         log.info("task again: %d, problems %d", len(out), len(bad))
-    if not out:
+    if not out and not (wish(m) and all(x["light"] for x in raw["cards"])):  # 문제를 내지 말라는 요청이면 비어 있어도 된다
         raise Later("task none")
+    if wish(m):
+        note["re"] = " ".join(filter(None, [note.get("re"), notes.clean(raw.get("reply"))]))
+    if not note.get("re"):
+        note.pop("re", None)
     return out
 
 

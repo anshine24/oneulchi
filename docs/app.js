@@ -325,7 +325,7 @@ function addSheet(k){const d=S.draft;
  ${k==='yt'?`<label class="f" for="url">영상 링크<input id="url" inputmode="url" placeholder="https://youtu.be/..." value="${esc(d.url)}"></label><p class="s" style="margin-top:6px">집 PC가 자막을 뽑아 요약노트를 만듭니다. 유튜브의 공유 버튼에서 오늘치를 골라도 담겨요.</p>`
  :k==='pic'?`${photos.length?`<div class="shots">${photos.slice(0,30).map((p,i)=>`<div><img src="${p.u}" alt="${i+1}번째 사진" loading="lazy" decoding="async"><button type="button" class="ic" data-a="unphoto" data-v="${i}" aria-label="${i+1}번째 사진 빼기">${ic('x')}</button></div>`).join('')}</div><p class="s" style="margin-top:8px">사진 ${photos.length}장${photos.length>30?', 앞의 30장만 보여요':''}</p>`:''}${picks('photo',photos.length?'이어서 찍기':'바로 찍기')}<p class="s" style="margin-top:10px">읽는 순서대로 담아 주세요. ${Book.WHOLE}장이 넘으면 내용에 따라 나눌 곳을 먼저 제안해요. 책 한 권을 한꺼번에 담아도 됩니다.</p>${photos.length&&!d.src?'':`<label class="f" for="src">글 붙여넣기<textarea id="src" rows="5" placeholder="웹 글이나 전자책 본문을 복사해 붙여 넣으세요">${esc(d.src)}</textarea></label><p class="s" style="margin-top:6px">전체 선택으로 복사해 메뉴나 광고가 섞여도 노트에는 본문만 들어가요.</p>`}`
  :k==='txt'?`<label class="f" for="body">글<textarea id="body" data-scan maxlength="50000" placeholder="붙여 넣거나 직접 적으세요">${esc(d.body)}</textarea></label>${scanBox()}<label class="f" for="cm">내 생각<textarea id="cm" maxlength="5000" placeholder="이런 거 해 보고 싶다">${esc(d.cm)}</textarea></label>`:''}
- ${k==='txt'?'':`<label class="f" for="title">제목<input id="title" maxlength="200" placeholder="${k==='yt'?'비워 두면 영상 제목으로 담겨요':'비워 두면 내용에 맞게 붙여요'}" value="${esc(d.title)}"></label>`}${k==='yt'||k==='pic'?`<label class="f" for="note">꼭 기억할 것 <span class="s">선택</span><textarea id="note" maxlength="20000" placeholder="적어 두면 노트에 꼭 넣습니다">${esc(d.note)}</textarea></label>`:''}
+ ${k==='txt'?'':`<label class="f" for="title">제목<input id="title" maxlength="200" placeholder="${k==='yt'?'비워 두면 영상 제목으로 담겨요':'비워 두면 내용에 맞게 붙여요'}" value="${esc(d.title)}"></label>`}${k==='yt'||k==='pic'?`<label class="f" for="req">클로드에게 할 요청 <span class="s">선택</span><textarea id="req" rows="3" maxlength="2000" placeholder="예: 이 내용으로 외울 답변 틀을 만들어 줘. 문제는 빈칸 채우기로 내 줘">${esc(d.req)}</textarea></label>`:''}
  <div class="acts"><button class="btn" ${sending?'disabled':''}>${sending?'사진 올리는 중':'담기'}</button></div></form>`)}
 
 const ACT={
@@ -366,7 +366,7 @@ const ACT={
  ans(v){ex.ans=+v;render();$('#res')?.focus({preventScroll:true})},
  redraw(){ex=Note.make();render()},
  mat(v){const m=S.mats.find(x=>x.id===v),s=stat(m),url=/^https:\/\/\S+$/.test(m.url||'')?m.url:m.vid?'https://youtu.be/'+encodeURIComponent(m.vid):'';
-  open(`${head(esc(m.t))}${Note.source(m.w)?`<p class="s">${esc(m.w)}</p>`:''}${m.note?`<p class="ctx">${esc(m.note)}</p>`:''}${url?`<a class="lk" href="${esc(url)}" target="_blank" rel="noopener">영상 열기</a>`:''}
+  open(`${head(esc(m.t))}${Note.source(m.w)?`<p class="s">${esc(m.w)}</p>`:''}${m.note?`<p class="ctx">${esc(m.note)}</p>`:''}${m.req?`<p class="ctx"><span class="s">요청</span><br><span class="pre">${esc(m.req)}</span></p>`:''}${S.notes[v]?.re?`<p class="s" style="margin-top:10px">클로드: ${esc(S.notes[v].re)}</p>`:''}${url?`<a class="lk" href="${esc(url)}" target="_blank" rel="noopener">영상 열기</a>`:''}
   ${s==='wait'||stage(m)?waitBox(m):s==='off'?'<p style="margin-top:14px">복습에 나오지 않는 자료예요.</p>':s==='ready'?`<p style="margin-top:14px">${nextDue(m)?`다음 복습 ${when(nextDue(m))}`:''}${nextDue(m)&&fresh(m).length?' · ':''}${fresh(m).length?`새 카드 ${fresh(m).length}장`:''}</p>`:''}
   <div class="acts">${s==='new'||s==='ready'?`<button class="btn" data-a="note" data-v="${v}">노트 보기</button>`:''}${s==='new'&&m.ask&&!stage(m)?`<button class="btn q" data-a="redo" data-v="${esc(v)}">고쳐서 다시 만들기</button>`:''}<button class="btn q" data-a="rename" data-v="${esc(v)}">제목 고치기</button><button class="btn q" data-a="delmat" data-v="${v}" style="color:var(--red)">자료 삭제</button>${(s==='new'||s==='ready')&&m.k==='pic'&&m.pages&&!stage(m)?`<button class="btn q" data-a="nopages" data-v="${esc(v)}">책 사진만 지우기</button>`:''}</div>`)},
  rename(v){const m=S.mats.find(x=>x.id===v);open(`${head('제목 고치기')}<form data-f="rename" data-k="${esc(v)}"><label class="f" for="nt">제목<input id="nt" maxlength="200" value="${esc(m.t)}"></label><div class="acts"><button class="btn">저장</button></div></form>`);$('#nt').focus()},
@@ -389,7 +389,7 @@ const ACT={
   if(sending)return;
   camera(Infinity,b=>{const u=URL.createObjectURL(b);photos.push({b,u,small:true});return u},()=>{URL.revokeObjectURL(photos.pop().u);return photos.at(-1)?.u},()=>addSheet('pic'))},
  unphoto(i){photos.splice(+i,1).forEach(p=>URL.revokeObjectURL(p.u));addSheet('pic')},
- redo(v){open(`${head('노트 다시 만들기')}<form data-f="redo" data-k="${esc(v)}"><label class="f" for="more">어떻게 고칠까요?<textarea id="more" maxlength="2000" placeholder="예: 빈칸을 줄이고 표로 정리해 줘"></textarea></label><p class="s" style="margin-top:6px">새 노트가 지금 노트를 대신합니다.</p><div class="acts"><button class="btn y">집 PC에 맡기기</button></div></form>`)},
+ redo(v){open(`${head('노트 다시 만들기')}<form data-f="redo" data-k="${esc(v)}"><label class="f" for="more">어떻게 고칠까요?<textarea id="more" maxlength="2000" placeholder="예: 표로 정리하고 문제를 더 쉽게 내 줘"></textarea></label><p class="s" style="margin-top:6px">새 노트가 지금 노트를 대신합니다.</p><div class="acts"><button class="btn y">집 PC에 맡기기</button></div></form>`)},
  set(v){const[i,j]=v.split(',');const s=W().items[i].sets[j];s.ok=!s.ok;render()},
  kg(v){const[i,d]=v.split(',');const x=W().items[i];x.w=Math.max(1,x.w+ +d);render()},
  rep(v){const[i,d]=v.split(',');const x=W().items[i],st=x.u==='초'?5:1;x.sets.filter(s=>!s.ok).forEach(s=>s.r=Math.max(st,s.r+d*st));render()},
@@ -472,8 +472,8 @@ function taskDone(c){const rv=rvOf(c.m),old=rv.card?.[c.c],put=(s,due=day(GAP[s]
  const early=!!old?.x&&old.due>day();if(!early)put(ok?old?.x?Math.min(5,old.s+1):1:0);log(early?'early':'card');
  if(!ok)S.qz.l.push({m:c.m,c:c.c,redo:true,early,seen:true,ks:[k],a:{},o:{},t:{}})}
 
-// ask는 집 PC에 맡긴 횟수. 올리면 PC가 다시 만든다. auto는 제목을 PC가 채워도 된다는 표시
-const newMat=({id,k,t,note,body,vid,pages})=>S.mats.unshift({id,at:Date.now(),k,ask:1,st:'wait',note,vid:vid||undefined,url:vid?'https://youtu.be/'+vid:undefined,text:body||undefined,pages,auto:t?undefined:true,
+// req는 클로드에게 할 요청, note는 꼭 넣을 것(메모에서 칠한 말). ask는 집 PC에 맡긴 횟수. 올리면 PC가 다시 만든다. auto는 제목을 PC가 채워도 된다는 표시
+const newMat=({id,k,t,note,req,body,vid,pages})=>S.mats.unshift({id,at:Date.now(),k,ask:1,st:'wait',note,req:req||undefined,vid:vid||undefined,url:vid?'https://youtu.be/'+vid:undefined,text:body||undefined,pages,auto:t?undefined:true,
  t:t||{yt:'새 영상',pic:'새 책 사진',txt:(body||'').slice(0,20)}[k],w:{yt:'유튜브',pic:`책 사진 ${pages?.length||0}장`,txt:'직접 입력한 글'}[k]});
 // 공유로 들어온 것: 유튜브는 바로 담고, 사진과 글은 담기 창에 채워 둔다
 async function takeShared(){const x=await Intake.shared().catch(()=>null);if(!x||!S)return;const vid=Intake.vid(x.text);
@@ -498,14 +498,14 @@ const SUBMIT={
   else{if(sending)return;const vid=Intake.vid(g('url')),id='n'+Date.now();let pages;
    if(k==='yt'&&!vid)return toast('유튜브 영상 링크를 넣어 주세요');const src=k==='pic'?Book.tidyText(S.draft.src||''):'';if(k==='pic'&&!photos.length&&!src)return toast('사진을 고르거나 글을 붙여 넣어 주세요');if(src&&photos.length)return toast('사진과 글은 따로 담아 주세요. 둘 중 하나를 비우면 됩니다');if(src.length>Book.LONG)return toast(`글이 너무 길어요. ${Book.LONG/10000}만 자까지 담을 수 있어요(지금 ${Math.ceil(src.length/10000)}만 자)`);
    if(k==='yt'&&S.mats.some(m=>m.vid===vid))return toast('이미 담은 영상이에요');
-   const t=g('title'),note=g('note');
-   if(src){const n=Book.addText(t,note,src);S.draft={};sheet.close();go('learn');return toast(n>1?`글이 길어 ${n}개로 나눴어요. ${n>3?'앞의 3개부터 노트로 만들고 나머지는 보관해요':'노트는 집 PC가 켜지면 만들어요'}`:'담았어요. 노트는 집 PC가 켜지면 만들어요')}
+   const t=g('title'),req=g('req');
+   if(src){const n=Book.addText(t,req,src);S.draft={};sheet.close();go('learn');return toast(n>1?`글이 길어 ${n}개로 나눴어요. ${n>3?'앞의 3개부터 노트로 만들고 나머지는 보관해요':'노트는 집 PC가 켜지면 만들어요'}`:'담았어요. 노트는 집 PC가 켜지면 만들어요')}
    if(k==='pic'&&photos.length>Book.WHOLE){if(Book.sending())return toast('다른 책을 올리는 중이에요. 끝나면 담아 주세요');sending=true;const ok=await Book.room(photos.length);sending=false;if(!ok||!S)return;
-    const l=photos;photos=[];S.draft={};Book.begin({t,note},l);sheet.close();return go('learn')}
+    const l=photos;photos=[];S.draft={};Book.begin({t,req},l);sheet.close();return go('learn')}
    if(k==='pic'){sending=true;addSheet('pic');
     try{pages=await store.putPages(id,photos.map((p,i)=>()=>{const b=$('#sheet .acts .btn');if(b)b.textContent=`사진 올리는 중 ${i+1}/${photos.length}`;return p.small?p.b:Intake.shrink(p.b)}))}catch{sending=false;addSheet('pic');return toast('사진을 올리지 못했어요. 연결을 확인하고 다시 눌러 주세요')}
     sending=false;photos.forEach(p=>URL.revokeObjectURL(p.u));photos=[]}
-   newMat({id,k,t,note,vid,pages})}
+   newMat({id,k,t,req,vid,pages})}
   S.draft={};sheet.close();go('learn');toast(`담았어요. ${k==='yt'?'자막은':'글자는'} 집 PC가 켜지면 읽어요`)},
  rename(v){const t=$('#nt').value.trim(),m=S.mats.find(x=>x.id===v);if(!t)return toast('제목을 적어 주세요');if(!m)return toast('이미 지워진 자료예요');if(t!==m.t){m.t=t;if(m.auto)m.auto='w'}render();ACT.mat(v);toast('제목을 고쳤어요')},
  cut(v){Book.cutDone(v)},
@@ -517,7 +517,7 @@ const SUBMIT={
 document.addEventListener('click',e=>{if(!S&&!e.target.closest('[data-a=login]'))return;if(e.target===sheet)return sheet.close();const b=e.target.closest('[data-a]');if(b&&!b.disabled)ACT[b.dataset.a](b.dataset.v,b)});
 document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&['hw','ink'].includes(e.target.dataset?.a)){e.preventDefault();ACT[e.target.dataset.a](e.target.dataset.v,e.target)}});
 document.addEventListener('submit',e=>{e.preventDefault();SUBMIT[e.target.dataset.f](e.target.dataset.k)});
-document.addEventListener('input',e=>{if(!S)return;const t=e.target;if(t.dataset.cut&&S.draft.cut){S.draft.cut.l[+t.dataset.cut].t=t.value;return save()}if(t.dataset.wn){const x=S.wos[t.dataset.d]?.items[+t.dataset.wn];if(x){if(t.value.trim())x.note=t.value;else delete x.note}return save()}if(t.dataset.set)S.set[t.dataset.set]=t.value;else if(['find','quick','url','body','title','note','cm','src'].includes(t.id))S.draft[t.id]=t.value;if(t.id==='find')$('#mats').innerHTML=matList();save()});
+document.addEventListener('input',e=>{if(!S)return;const t=e.target;if(t.dataset.cut&&S.draft.cut){S.draft.cut.l[+t.dataset.cut].t=t.value;return save()}if(t.dataset.wn){const x=S.wos[t.dataset.d]?.items[+t.dataset.wn];if(x){if(t.value.trim())x.note=t.value;else delete x.note}return save()}if(t.dataset.set)S.set[t.dataset.set]=t.value;else if(['find','quick','url','body','title','req','cm','src'].includes(t.id))S.draft[t.id]=t.value;if(t.id==='find')$('#mats').innerHTML=matList();save()});
 document.addEventListener('change',e=>{const to=e.target.dataset.to,l=[...e.target.files||[]];if(!to||!l.length)return;if(to==='photo')return addPhotos(l);if(to==='move'){e.target.value='';return addPics($('[data-pics]').dataset.pics,l)}if(to==='rest'){const v=e.target.dataset.id;sheet.close();Book.rest(v,l);return render()}pickScan(l);e.target.value=''});
 // 캡처한 화면 붙여넣기. 책 담기에서는 책 사진으로, 그 밖에는 메모로 받는다. 글이 함께 있으면(엑셀, 워드에서 복사) 글을 붙인다
 // 글은 입력 칸 밖에서 붙이면 책·글 담기의 글 칸으로 받는다
