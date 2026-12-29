@@ -68,7 +68,7 @@ def build(raw, note, free=False):
         elif not 1 <= len(marks) <= 6:
             why.append("답의 외울 핵심을 { }로 하나에서 여섯 곳까지 감싸세요.")
         for m in marks:
-            if len(norm(m)) >= 3 and norm(m) in norm(q):
+            if not free and len(norm(m)) >= 3 and norm(m) in norm(q):  # 사지선다를 요청하면 보기에 답이 있다
                 why.append(f"답의 핵심 '{m}'이 문제에 보입니다.")
             if foreign(m) and not all(known(p, line_words) for p in re.split(r"\.\.\.|…", m)):
                 why.append(f"외국어 표현 '{m}'이 노트에 없습니다. 카드에 있는 표현을 쓰세요.")
