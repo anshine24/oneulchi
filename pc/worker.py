@@ -356,17 +356,17 @@ def fix_task(m, note, cid, want):
         text = ""
     full = DATA / "fix_full.md"
     full.write_text((HERE / "task.md").read_text("utf-8") + (HERE / "fix.md").read_text("utf-8"), "utf-8")
-    free = bool(wish(m) or want.get("why"))
+    free = bool(task.SHAPE.search(wish(m) + (want.get("why") or "")))  # 형식을 바꿔 달라는 말이 있을 때만 검사를 느슨하게 한다
     prompt = task.ask_fix(note, cid, want, text if len(text) <= 150_000 else "") + wish(m)
     raw = ask_claude(prompt, full, task.FIX)
     out, bad = task.fixed(raw, note, cid, free)
-    log.info("fix: problems %d", len(bad))
+    log.info("fix: problems %d %s", len(bad), " / ".join(b[:120] for b in bad))
     if bad:
         raw = ask_claude(prompt + f"\n\n직전에 만든 문제:\n{json.dumps(raw, ensure_ascii=False)}\n\n검사에서 걸린 곳입니다. 고쳐서 다시 쓰세요. 까닭이나 요청대로 하느라 걸린 것은 그대로 두세요.\n" + "\n".join("- " + b for b in bad), full, task.FIX)
         out2, bad2 = task.fixed(raw, note, cid, free)
         if out2 and (not out or len(bad2) <= len(bad)):
             out, bad = out2, bad2
-        log.info("fix again: problems %d", len(bad))
+        log.info("fix again: problems %d %s", len(bad), " / ".join(b[:120] for b in bad))
     if not out:
         raise Later("fix none")
     return out

@@ -123,6 +123,9 @@ def card(note, cid):
     return b and (b["t"], b.get("lead") or "", rows(note, b))
 
 
+SHAPE = re.compile("사지선다|객관식|선택형|고르는|보기|빈칸|단답|OX|O/X|오엑스|길게|자세히|여러 개", re.I)
+
+
 def ask_fix(note, cid, want, text):
     t, lead, lines = card(note, cid)
     show = lambda x: f"{x['q']}\n답:\n{x['a']}"
@@ -140,6 +143,9 @@ def ask_fix(note, cid, want, text):
 def fixed(raw, note, cid, free):
     """({q, a, re}, 고칠 점 목록). 화면에 낼 수 없으면 앞의 것은 None."""
     q, a, bad, broken = check(raw, card(note, cid)[2], words(note), free)
+    most = max(120, len(note["task"][cid]["q"]))
+    if not free and len(q) > most:
+        bad.append(f"지금 문제보다 깁니다({len(q)}자). 상황과 물음을 하나씩만 남겨 {most}자 안쪽으로 줄이세요.")
     if norm(q) == norm(note["task"][cid]["q"]):
         bad.append("지금 문제와 같습니다. 상황이나 묻는 방식을 바꾸세요.")
         broken = True
