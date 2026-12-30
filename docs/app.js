@@ -44,12 +44,15 @@ const byNew=(a,b)=>(b.at||0)-(a.at||0);
 const filled=(m,j)=>{if(!m.auto||!j?.t)return m;const o={...m,t:m.auto==='w'?m.t:(m.fit?.[0]||'')+j.t+(m.fit?.[1]||''),w:j.w||m.w};delete o.auto;delete o.fit;return o};
 // 저장소의 줄 이름에는 한글과 띄어쓰기를 쓸 수 없다. 사진 줄은 운동 이름을 숫자로 바꿔 이름 짓고, 운동 이름은 내용(n)에 둔다
 const picId=n=>{let a=0xdeadbeef,b=0x41c6ce57;for(const c of n){const x=c.codePointAt(0);a=Math.imul(a^x,2654435761);b=Math.imul(b^x,1597334677)}return'pic:'+(a>>>0).toString(36)+'-'+(b>>>0).toString(36)};
+// 문제를 지우거나 새로 만들어 달라고 한 것은 mat 줄의 tfix{카드 번호:{n 요청 번호, why 까닭, old 지난 문제들, del 지운 문제}}에 적는다. 노트는 PC만 쓰므로, 지운 문제는 화면에서만 뺀다. task0은 노트에 있는 문제 전부다
+// PC는 문제 하나를 바꾸면 그 문제에 같은 요청 번호(n)와 바꾼 까닭(re)을 적는다. bad면 만들지 못한 것이다
+const trim=(n,m)=>{const all=n.task0||n.task,gone=Object.keys(m?.tfix||{}).filter(c=>m.tfix[c].del);return!all||!gone.length&&!n.task0?n:{...n,task0:all,task:Object.fromEntries(Object.entries(all).filter(([c])=>!gone.includes(c)))}};
 function fromRows(rows){
  const of=p=>Object.entries(rows).filter(([k,v])=>k.startsWith(p+':')&&v).map(([k,v])=>[k.slice(p.length+1),v]);
  const gone=rows['set:gone']?.ids||[],mr=Object.fromEntries(of('mat'));
  const jobs=Object.fromEntries(of('job')),scans=of('mat').filter(([,v])=>v.scan).map(([,v])=>v).sort((a,b)=>a.at-b.at);scans.forEach(x=>delete mr[x.id]);const parts=of('mat').filter(([,v])=>v.part).map(([,v])=>v);
  return{gone,jobs,scans,parts,plan:rows['plan:v2']||rows['plan:main']||null,mats:[...of('mat').filter(([k,v])=>!seed(k)&&!v.scan&&!v.part).map(([k,v])=>filled(v,jobs[k])).sort(byNew),...MATS.filter(m=>!gone.includes(m.id)).map(m=>({...m,...mr[m.id]}))],
-  notes:Object.fromEntries(of('note')),rv:Object.fromEntries(of('rv').map(([k,v])=>[k,{...Note.blank(),...v}])),
+  notes:Object.fromEntries(of('note').map(([k,n])=>[k,trim(n,mr[k])])),rv:Object.fromEntries(of('rv').map(([k,v])=>[k,{...Note.blank(),...v}])),
   memos:of('memo').map(([,v])=>v).sort(byNew),wos:Object.fromEntries(of('wo')),pics:Object.fromEntries(of('pic').sort((a,b)=>a[1].at-b[1].at).map(([k,v])=>[v.n||k,v])),logs:Object.fromEntries(of('log')),
   set:{...SET,...rows['set:main']},seen:{d:null,id:null,m:{},...rows['set:seen']},busyOn:rows['now:day']?.busyOn||null}}
 function toRows(S){
@@ -90,7 +93,7 @@ const showLink=()=>document.querySelectorAll('[data-link]').forEach(e=>{e.textCo
 let undo=null,tt;
 const toast=(m,u)=>{undo=u||null;toastEl.innerHTML=`<span>${esc(m)}</span>${u?'<button data-a="undo">되돌리기</button>':''}`;
  (sheet.open?sheet:document.body).append(toastEl);toastEl.className='on';clearTimeout(tt);tt=setTimeout(()=>toastEl.className='',u?6000:3200)};
-const withUndo=(m,f)=>{const b=JSON.stringify(S);f();toast(m,()=>{S={...JSON.parse(b),jobs:S.jobs,notes:S.notes,pics:S.pics};fill();render()});render()};
+const withUndo=(m,f)=>{const b=JSON.stringify(S);f();toast(m,()=>{S={...JSON.parse(b),jobs:S.jobs,notes:S.notes,pics:S.pics};S.mats.forEach(m=>retrim(m.id));fill();render()});render()};
 
 // 자료의 상태: off 복습하지 않음, wait 노트가 아직 없음, new 노트를 처음 읽기 전, ready 복습 중
 // 맡긴 자료가 노트가 되기까지: wait PC를 기다림, read 글 뽑는 중, check 글 확인 필요, write 노트 쓰는 중, fail 실패. 맡기지 않았거나 다 됐으면 null
@@ -98,6 +101,9 @@ const stage=m=>{const j=S.jobs[m.id];return!m.ask||m.st==='off'?null:j?.n!==m.as
 const STAGE={check:'글자 확인',cut:'나눌 곳 확인',tidy:'사진과 대조 중',write:'노트 쓰는 중',fail:'만들지 못함'};
 const stageSay=m=>{const g=stage(m);if(m.k==='book'&&g==='wait'){const n=Book.readN(m);return n?`${m.total}장 중 ${n}장 읽음`:'글자 읽기 전'}if(m.k==='book'&&g==='write')return'나눌 곳 찾는 중';const w=m.k==='yt'?'자막':'글자';return g==='wait'?(m.k==='txt'||m.read||m.fix?'노트 쓰기 전':w+' 읽기 전'):g==='read'?w+' 읽는 중':STAGE[g]};
 const stat=m=>m.st==='off'?'off':!S.notes[m.id]?'wait':m.st==='ready'&&S.rv[m.id]?.due?'ready':'new';
+const retrim=id=>{if(S.notes[id])S.notes[id]=trim(S.notes[id],S.mats.find(m=>m.id===id))};
+// 문제 하나의 상태: 새 문제를 기다리는 중이면 'wait', 만들지 못했으면 'bad'
+const tfixOf=(m,c)=>{const f=S.mats.find(x=>x.id===m)?.tfix?.[c],t=S.notes[m]?.task?.[c];return!f?.n||!t?null:t.n!==f.n?'wait':t.bad?'bad':null};
 const rvOf=id=>S.rv[id]||(S.rv[id]=Note.blank());
 const ready=()=>S.mats.filter(m=>stat(m)==='ready');
 // 복습은 카드마다 따로 돈다. 아직 풀어 본 적이 없는 카드는 노트의 날짜를 따른다. 문제로 낼 말이 없는 카드는 나오지 않는다
@@ -188,7 +194,7 @@ note(){
  if(v.q?.m!==m.id||v.q.c!==l[at].id)v.q=deal({m:m.id,c:l[at].id});else revive(v.q);
  const ks=x?[]:asks(v.q);
  return `<div class="bar"><i style="width:${(at+1)/l.length*100}%"></i></div><div class="w nt"><div class="top"><span class="s">${esc(m.t)} · ${at+1} / ${l.length}</span>${quit}</div>
- <div class="pg" data-n="${esc(m.id)}">${Note.html(n,rv,l[at],{vid:m.vid,hide:x})}</div>${quizzes(v.q,ks,ks,true)}${n.task&&!n.task[l[at].id]?`<p class="s">${LIGHT}</p>`:''}${ks.length&&ks.every(k=>k in v.q.a)?'<button class="lk" data-a="again">다른 문제로 다시 풀기</button>':''}</div>
+ <div class="pg" data-n="${esc(m.id)}">${Note.html(n,rv,l[at],{vid:m.vid,hide:x})}</div>${quizzes(v.q,ks,ks,true)}${n.task&&!n.task[l[at].id]?`<p class="s">${LIGHT}</p>${n.task0?.[l[at].id]?`<button class="lk" data-a="tback" data-v="${esc(m.id+','+l[at].id)}">지운 문제 되돌리기</button>`:''}`:''}${ks.length&&ks.every(k=>k in v.q.a)?'<button class="lk" data-a="again">다른 문제로 다시 풀기</button>':''}</div>
  <div class="foot"><div class="w">${x?`<p class="s">${n.task?'누르면 열리고, 한 번 더 누르면 가려요.':'누르면 열리고, 몰랐다면 한 번 더 누르세요. 몰랐던 말은 내일 오답 복습에 나와요.'}</p>`:any?'':`<p class="s">기억하고 싶은 말을 누르면 형광 표시가 ${n.task?'돼요':'되고, 문제로 먼저 나와요'}.</p>`}
  <div class="row sp"><button class="lk" data-a="hide" aria-pressed="${!!x}">${x?'다시 보기':'가리고 보기'}</button>${more&&!last?'<button class="lk" data-a="more">더 보기</button>':''}</div>
  <div class="row"><button class="btn q pv" data-a="page" data-v="-1" aria-label="이전 카드" ${at?'':'disabled'}>${ic('back')}</button>${!last?'<button class="btn" data-a="page" data-v="1">다음 카드</button>':!more?start||shut:start?start+`<button class="btn q pv" data-a="page" data-v="1" aria-label="카드에 없는 내용" style="transform:scaleX(-1)">${ic('back')}</button>`:'<button class="btn" data-a="page" data-v="1">카드에 없는 내용</button>'}</div></div></div>`},
@@ -196,7 +202,7 @@ drill(){
  const z=S.qz;if(!['cards','no'].includes(z?.t))return V.today();
  const cd=z.t==='cards';
  // 하던 사이에 자료나 형광 표시가 바뀌어 낼 수 없게 된 것은 건너뛴다
- while(z.i<z.l.length&&!(cd?cardOf(z.l[z.i]):askOf(z.l[z.i]))){z.i++;z.pick=null}
+ while(z.i<z.l.length&&!(cd?cardOf(z.l[z.i])&&(!z.l[z.i].redo||asks(z.l[z.i]).length):askOf(z.l[z.i]))){z.i++;z.pick=null}
  if(z.i>=z.l.length)return drillEnd(z);
  const c=z.l[z.i];if(cd)revive(c);const m=S.mats.find(x=>x.id===c.m),tail=z.i+1<z.l.length,ks=cd&&asks(c),wait=cd&&ks.filter(k=>!(k in c.a)),p=z.pick,ans=p!=null;
  // 다시풀기는 카드와 따로 센다
@@ -233,7 +239,8 @@ memo(){
 // 문제 하나. free면 연습이라 다음에 나올 날을 적지 않는다. many면 한 화면에 여러 개가 있어서 고른 번호에 말 번호를 붙이고, 모르겠음도 문제마다 둔다
 const LIGHT='가볍게 보는 카드예요. 한 번 훑으면 되고, 복습에는 나오지 않아요.';
 const asks=c=>c.ks.filter(k=>askOf({m:c.m,k,t:c.t?.[k]}));
-const quizzes=(c,ks,show,free)=>show.map(k=>`<section class="quiz" id="q${ks.indexOf(k)}"><h2>문제${k[0]==='!'?c.seen?' · '+esc(cardOf(c).t):'':' '+(ks.indexOf(k)+1)}</h2>${k[0]==='!'?task(c,k,free):ques({m:c.m,k,t:c.t?.[k]},c.a[k],c.o[k],true,free)}</section>`).join('');
+const quizzes=(c,ks,show,free)=>show.map(k=>`<section class="quiz" id="q${ks.indexOf(k)}"><h2>${k[0]==='!'?`<button class="qh" data-a="tfix" data-v="${esc(c.m+','+c.c)}" aria-haspopup="dialog">문제${c.seen?' · '+esc(cardOf(c).t):''}<span aria-hidden="true">⋯</span></button>`:'문제 '+(ks.indexOf(k)+1)}</h2>${k[0]==='!'?tnote(c)+task(c,k,free):ques({m:c.m,k,t:c.t?.[k]},c.a[k],c.o[k],true,free)}</section>`).join('');
+const tnote=c=>({wait:'<p class="s">새 문제로 바꾸는 중이에요. 집 PC가 만들면 여기서 바로 바뀌어요.</p>',bad:'<p class="s">새 문제를 만들지 못했어요. ‘문제’를 눌러 다시 맡겨 주세요.</p>'}[tfixOf(c.m,c.c)]||'');
 // 응용문제. 머릿속으로 답하고 답을 본 뒤(c.open), 스스로 고른다. 고른 값은 0 정답, -1 다시풀기. 자료에서 넘겨 볼 때(free)는 답만 보인다
 const task=(c,k,free)=>{const q=askOf({m:c.m,k}),p=c.a[k],b=(a,v,t)=>`<button class="btn q" data-a="${a}" data-v="${esc(v)}">${t}</button>`,ans=p!=null;
  return `<p class="qt long">${q.t}</p>${c.open||ans?`<div class="ans" tabindex="-1"><p class="s">답</p><p>${q.full}</p></div>`:''}
@@ -358,6 +365,13 @@ const ACT={
   if(!cd)addLog({k:'z'+Date.now(),id:c.m,r:'quiz',w:k,ok:+n===0});render();$(cd?`#q${asks(c).indexOf(k)} .res`:'.res')?.focus({preventScroll:true})},
  // 응용문제의 답을 연다
  peek(){(cur==='note'?S.rev.q:S.qz.l[S.qz.i]).open=true;render();$('.quiz .ans')?.focus({preventScroll:true});$('.quiz')?.lastElementChild.scrollIntoView({block:'nearest'})},
+ // '문제' 글자를 누르면 그 문제만 새로 만들거나 지운다
+ tfix(v){const[m,c]=v.split(','),t=S.notes[m]?.task?.[c],w=tfixOf(m,c);if(!t)return;
+  open(`${head('이 문제 고치기')}<p class="ctx pre">${esc(t.q)}</p>${t.re&&w!=='wait'?`<p class="s" style="margin-top:10px">지난번에 바꾼 까닭: ${esc(t.re)}</p>`:''}
+  ${w==='wait'?'<p style="margin-top:14px">새 문제를 기다리는 중이에요. 집 PC가 켜져 있으면 곧 바뀌어요.</p>':`<form data-f="tfix" data-k="${esc(v)}"><label class="f" for="twhy">어떤 점이 아쉬웠나요? (선택)<textarea id="twhy" maxlength="1000" placeholder="예: 상황이 복잡해서 뭘 묻는지 모르겠어"></textarea></label><p class="s" style="margin-top:6px">비워 두면 클로드가 아쉬운 점을 스스로 찾아서 고쳐요.</p><div class="acts"><button class="btn y">새 문제 만들기</button></div></form>`}
+  <div class="acts"><button class="btn q" data-a="tdel" data-v="${esc(v)}" style="color:var(--red)">문제 삭제</button></div><p class="s" style="margin-top:6px">문제를 지우면 이 카드는 복습에 나오지 않아요. 카드는 노트에 남아요.</p>`)},
+ tdel(v){const[m,c]=v.split(',');sheet.close();withUndo('문제를 삭제했어요',()=>{const x=S.mats.find(x=>x.id===m);if(!x)return;x.tfix={...x.tfix,[c]:{...x.tfix?.[c],del:true}};retrim(m)})},
+ tback(v){const[m,c]=v.split(','),x=S.mats.find(x=>x.id===m),r=S.rv[m]?.card?.[c];if(!x?.tfix?.[c])return;delete x.tfix[c].del;if(!x.tfix[c].n)delete x.tfix[c];if(!Object.keys(x.tfix).length)delete x.tfix;retrim(m);if(r)r.due||=day(1);S.rev.q=null;render();toast('문제를 되돌렸어요')},
  // 같은 화면의 다음 문제로 내려간다
  down(i){$('#q'+i)?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'})},
  next(){const z=S.qz;if(z.t==='cards')(S.notes[z.l[z.i].m].task?taskDone:cardDone)(z.l[z.i]);z.i++;z.pick=null;z.o=shuffle([0,1,2,3]);cur='';render()},
@@ -451,7 +465,8 @@ const deal=x=>{const c={m:x.m,c:x.c,seen:!!x.seen,ks:Note.quiz(S.notes[x.m],rvOf
 // 새로 고른 문제의 유형과 선지 순서를 정한다
 const mix=c=>{for(const k of c.ks)if(!c.o[k]){c.o[k]=shuffle([0,1,2,3]);c.t[k]=kindOf(c.m,k)}};
 // 노트의 문제가 바뀌어 남은 문제가 하나도 없으면 새로 정한다
-const revive=c=>{if(!c.ks.some(k=>askOf({m:c.m,k}))&&cardOf(c)){c.ks=Note.quiz(S.notes[c.m],rvOf(c.m),cardOf(c));c.t={};if(S.notes[c.m].task)c.seen=!!rvOf(c.m).card?.[c.c]?.x;mix(c)}};
+// 보는 사이에 새 문제로 바뀌었으면(v 요청 번호) 열어 둔 답을 닫고 다시 풀게 한다
+const revive=c=>{const v=S.notes[c.m]?.task?.[c.c]?.n||0;if(c.v!=null&&c.v!==v){c.open=false;c.a={}}c.v=v;if(!c.ks.some(k=>askOf({m:c.m,k}))&&cardOf(c)){c.ks=Note.quiz(S.notes[c.m],rvOf(c.m),cardOf(c));c.t={};if(S.notes[c.m].task)c.seen=!!rvOf(c.m).card?.[c.c]?.x;mix(c)}};
 function redeal(c){const n=S.notes[c.m];if(n.task)return;const rv=rvOf(c.m),pg=cardOf(c),done=c.ks.filter(k=>k in c.a);if(!pg)return;
  c.ks=[...new Set([...done,...[...Note.own(n,rv,pg),...c.ks,...Note.quiz(n,rv,pg)].filter(k=>askOf({m:c.m,k}))])].slice(0,Math.max(3,done.length));mix(c)}
 function inked(m,...r){if(!m)return;Note.ink(S.notes[m],rvOf(m),...r);const c=cur==='note'?S.rev.q:cur==='drill'&&S.qz?.t==='cards'&&S.qz.l[S.qz.i];if(c&&!c.seen&&c.m===m)redeal(c);render()}
@@ -467,6 +482,8 @@ function cardDone({m,c,ks,a}){const rv=rvOf(m),first=!rv.card?.[c],x=cardRv(rv,c
 // 응용문제: 바로 맞히면 다음 간격으로(처음이면 3일 뒤), 다시풀기는 내일로 두고 카드를 다 넘긴 뒤 한 번 더 낸다. 거기서 맞히면 3일 뒤로 옮긴다
 function taskDone(c){const rv=rvOf(c.m),old=rv.card?.[c.c],put=(s,due=day(GAP[s]))=>{(rv.card||={})[c.c]={s,due,x:1}},k=c.ks[0],log=r=>addLog({f:+!old?.x,k:'c'+Date.now(),id:c.m,r,c:c.c,n:k?1:0,miss:k&&c.a[k]?1:0,ok:k&&!c.a[k]?[k]:[],no:k&&c.a[k]?[k]:[]});
  if(!k){put(0,null);return log('light')}
+ // 새 문제를 기다리는 카드는 내일 새 문제로 다시 만난다
+ if(tfixOf(c.m,c.c)==='wait'){put(0);return log(c.redo?'redo':'card')}
  const ok=c.a[k]===0;
  if(c.redo){if(ok&&!c.early)put(1);return log('redo')}
  const early=!!old?.x&&old.due>day();if(!early)put(ok?old?.x?Math.min(5,old.s+1):1:0);log(early?'early':'card');
@@ -512,7 +529,11 @@ const SUBMIT={
  check(v){const j=S.jobs[v];if(j?.ask){const m=S.mats.find(x=>x.id===v);m.fix=j.ask.map((_,i)=>$('#d'+i).value.trim());m.ask++;sheet.close();render();return toast('확인했어요. 노트는 집 PC가 만들어요')}
   const m=S.mats.find(x=>x.id===v),l=S.jobs[v].pages.map((_,i)=>$('#pg'+i).value.trim());if(!l.some(Boolean))return toast('글이 비어 있어요');
   m.read=l;m.ask++;sheet.close();render();toast('집 PC에 맡겼어요')},
- redo(v){const m=S.mats.find(x=>x.id===v),t=$('#more').value.trim();if(!t)return toast('고칠 점을 적어 주세요');m.more=[...(m.more||[]),t].slice(-5);m.ask++;sheet.close();render();toast('집 PC에 맡겼어요')}
+ // 새 문제를 맡긴다. 본 적 있는 카드는 내일 새 문제로 다시 나온다
+ tfix(v){const[m,c]=v.split(','),x=S.mats.find(x=>x.id===m),t=S.notes[m]?.task?.[c],r=S.rv[m]?.card?.[c],f=x?.tfix?.[c];if(!x||!t)return toast('이미 지워진 문제예요');
+  const why=$('#twhy').value.trim();x.tfix={...x.tfix,[c]:{n:Date.now(),why:why||undefined,old:[...(f?.old||[]),{q:t.q,a:t.a,why:why||undefined}].slice(-5)}};
+  if(r?.x){r.s=0;r.due=day(1)}sheet.close();render();toast('맡겼어요. 집 PC가 켜져 있으면 곧 바뀌어요')},
+ redo(v){const m=S.mats.find(x=>x.id===v),t=$('#more').value.trim();if(!t)return toast('고칠 점을 적어 주세요');delete m.tfix;m.more=[...(m.more||[]),t].slice(-5);m.ask++;sheet.close();render();toast('집 PC에 맡겼어요')}
 };
 document.addEventListener('click',e=>{if(!S&&!e.target.closest('[data-a=login]'))return;if(e.target===sheet)return sheet.close();const b=e.target.closest('[data-a]');if(b&&!b.disabled)ACT[b.dataset.a](b.dataset.v,b)});
 document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&['hw','ink'].includes(e.target.dataset?.a)){e.preventDefault();ACT[e.target.dataset.a](e.target.dataset.v,e.target)}});
@@ -550,6 +571,8 @@ Store.connect({merge,
   if(full.length){const v=sheet.open&&$('[data-memo]')?.dataset.memo;if(full.includes(v)&&!$('#say').value)ACT.memo(v);toast(full.rough?'다듬지 못해 읽은 글을 그대로 메모에 채웠어요':'찍은 글을 메모에 채웠어요')}},
  onState(l){const was=link.s;link=l;showLink();if(!S)render();else if(l.s==='error'&&was!=='error')toast('저장하지 못했어요. 연결을 확인해 주세요')}
 }).then(s=>{store=s;save()});
+// 새 문제를 기다리는 동안은 더 자주 확인한다
+setInterval(()=>{if(S&&!document.hidden&&S.mats.some(m=>Object.keys(m.tfix||{}).some(c=>tfixOf(m.id,c)==='wait')))store?.refresh()},15000);
 // 휴대폰은 앱을 닫지 않고 뒤에 두었다가 다시 보여 주므로, 돌아올 때마다 새 버전이 있는지 묻고 있으면 스스로 새로 연다
 // 적거나 올리는 중이면 미루었다가, 화면을 떠나거나 다시 돌아올 때 연다. 보던 자리와 풀던 문제는 기기에 남아 있다
 if('serviceWorker'in navigator){const sw=navigator.serviceWorker;let old=!!sw.controller,stale=false,seen=Date.now();

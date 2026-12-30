@@ -23,3 +23,12 @@ out, _ = task.build({"cards": [X, B, C]}, NOTE); assert "k.a" not in out
 _, bad = task.build({"cards": [A, B]}, NOTE); assert "빠졌습니다" in bad[0], bad
 _, bad = task.build({"cards": [{**B, "id": "a"}, B, C]}, NOTE); assert "너무 많습니다" in bad[0], bad
 print("ok")
+# 문제 하나만 새로 만들기
+N = {**NOTE, "task": {"k.a": {"q": A["q"], "a": A["a"]}, "k.c": {"q": C["q"], "a": C["a"]}}}
+p = task.ask_fix(N, "k.a", {"why": "너무 길다", "old": [{"q": "옛 문제", "why": ""}]}, "글"); assert all(x in p for x in ["너무 길다", "옛 문제", "a0 | 꼬리", "새 제도를", "<자료>"]), p
+W = {"faults": ["길다"], "plan": "줄인다", "rows": ["a1"], "q": "거래량이 적습니다.\n살까요?", "a": "{본다}", "say": "길었어요."}
+assert task.fixed(W, N, "k.a", False) == ({"q": W["q"], "a": "{본다}", "re": "길었어요."}, [])
+out, bad = task.fixed({**W, "q": A["q"]}, N, "k.a", True); assert out is None and "같습니다" in bad[-1]
+M = {**N, "cards": [{"id": "s1", "t": "골라 만든 카드", "r": ["a1", "b0_0"]}]}; del M["d"]
+assert list(task.card(M, "s1")[2]) == ["a1", "b0_0"] and task.card(M, "k.a") is None and task.card(N, "k.zz") is None
+print("fix ok")

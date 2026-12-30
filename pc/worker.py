@@ -343,6 +343,35 @@ def write_tasks(m, note, text):
     return out
 
 
+def fix_task(m, note, cid, want):
+    """문제 하나를 새로 만든다. 지금 문제의 결함을 먼저 스스로 따져 보게 한다."""
+    try:
+        if m["k"] == "pic" and not m.get("read"):
+            got = json.loads((DATA / m["id"] / "book.json").read_text("utf-8"))
+            m = {**m, "read": book.fixed(got["pages"], got["ask"], m.get("fix") or [x["q"] for x in got["ask"]])}
+        (DATA / m["id"]).mkdir(parents=True, exist_ok=True)
+        text = notes.listing(source(m, DATA / m["id"]))
+    except Exception as e:  # 카드만 있어도 만들 수 있다
+        log.info("fix source %s", type(e).__name__)
+        text = ""
+    full = DATA / "fix_full.md"
+    full.write_text((HERE / "task.md").read_text("utf-8") + (HERE / "fix.md").read_text("utf-8"), "utf-8")
+    free = bool(wish(m) or want.get("why"))
+    prompt = task.ask_fix(note, cid, want, text if len(text) <= 150_000 else "") + wish(m)
+    raw = ask_claude(prompt, full, task.FIX)
+    out, bad = task.fixed(raw, note, cid, free)
+    log.info("fix: problems %d", len(bad))
+    if bad:
+        raw = ask_claude(prompt + f"\n\n직전에 만든 문제:\n{json.dumps(raw, ensure_ascii=False)}\n\n검사에서 걸린 곳입니다. 고쳐서 다시 쓰세요. 까닭이나 요청대로 하느라 걸린 것은 그대로 두세요.\n" + "\n".join("- " + b for b in bad), full, task.FIX)
+        out2, bad2 = task.fixed(raw, note, cid, free)
+        if out2 and (not out or len(bad2) <= len(bad)):
+            out, bad = out2, bad2
+        log.info("fix again: problems %d", len(bad))
+    if not out:
+        raise Later("fix none")
+    return out
+
+
 # ── 한 건 처리 ──
 def limited(e):
     return str(e).startswith("claude") and "limit" in str(e).lower()
@@ -391,10 +420,43 @@ def handle(m, job):
         say("fail", why=str(e))
 
 
+def fixes(tries):
+    """앱에서 새로 만들어 달라고 한 문제를 하나 처리한다. 한 일이 있으면 True."""
+    for x in rpc("pc_fixes"):
+        key = (x["id"], x["c"], x["n"])
+        n, at = tries.get(key, (0, 0))
+        if time.time() < at:
+            continue
+        got = rpc("pc_note", id=x["id"])
+        want = ((got or {}).get("mat", {}).get("tfix") or {}).get(x["c"]) or {}
+        if want.get("n") != x["n"] or want.get("del"):
+            continue
+        try:
+            if not task.card(got["note"], x["c"]):
+                raise Stop("카드가 없어요")
+            out = fix_task(got["mat"], got["note"], x["c"], want)
+            rpc("pc_task", id=x["id"], c=x["c"], v={**out, "n": x["n"]})
+            tries.pop(key, None)
+            log.info("%s %s fixed", x["id"], x["c"])
+        except Exception as e:
+            n += 1
+            tries[key] = (n, time.time() + min(3600, 120 * 2 ** n))
+            log.info("%s %s fix try %d: %s %s", x["id"], x["c"], n, type(e).__name__, str(e)[:400])
+            if isinstance(e, Stop) or n >= 4 and not limited(e):
+                rpc("pc_task", id=x["id"], c=x["c"], v={"n": x["n"], "bad": True})
+        return True
+    return False
+
+
 def main():
     DATA.mkdir(exist_ok=True)
     if "--hash" in sys.argv:
         return print(hashlib.sha256(device_key().encode()).hexdigest())
+    if "--fix" in sys.argv:  # 앱에 넣지 않고 문제 하나만 새로 만들어 본다: --fix 자료.json(mat, note, c, want) 결과.json
+        logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+        a = sys.argv[sys.argv.index("--fix") + 1:]
+        x = json.loads(Path(a[0]).read_text("utf-8"))
+        return Path(a[1]).write_text(json.dumps(fix_task(x["mat"], x["note"], x["c"], x["want"]), ensure_ascii=False, indent=1), "utf-8") and None
     if "--try" in sys.argv:  # 앱에 넣지 않고 한 건만 만들어 본다: --try 자료.json 결과.json
         logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
         a = sys.argv[sys.argv.index("--try") + 1:]
@@ -428,6 +490,12 @@ def main():
                 log.info("pull %s", e)
             rows = []
         did = False
+        if not off:  # 문제 하나는 금방 끝나고 보면서 기다리는 일이라 노트보다 먼저 한다
+            try:
+                if fixes(tries):
+                    continue
+            except Exception as e:
+                log.info("fixes %s", str(e)[:200])
         for x in rows:
             key = (x["id"], x["ask"])
             n, at = tries.get(key, (0, 0))
