@@ -123,7 +123,7 @@ def card(note, cid):
     return b and (b["t"], b.get("lead") or "", rows(note, b))
 
 
-SHAPE = re.compile("사지선다|객관식|선택형|고르는|보기|빈칸|단답|OX|O/X|오엑스|길게|자세히|여러 개", re.I)
+SHAPE = re.compile(r"사지선다|객관식|선택형|고르는 문제|보기를|보기 ?[네세다두\d]|빈칸|단답|OX|O/X|오엑스|길게|자세히|여러 개", re.I)
 
 
 def ask_fix(note, cid, want, text):

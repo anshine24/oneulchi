@@ -34,3 +34,4 @@ assert list(task.card(M, "s1")[2]) == ["a1", "b0_0"] and task.card(M, "k.a") is 
 print("fix ok")
 out, bad = task.fixed({**W, "q": "가" * 100 + "\n" + "나" * 60}, N, "k.a", False); assert out and "깁니다" in bad[0]
 assert task.SHAPE.search("사지선다로 내 줘") and not task.SHAPE.search("문제가 직관적이지 않아")
+assert task.SHAPE.search("보기 4개로 내 줘") and task.SHAPE.search("보기를 줘") and not task.SHAPE.search("한눈에 보기 어려워") and not task.SHAPE.search("보기 불편해")
