@@ -242,7 +242,7 @@ memo(){
 };
 // 카드에 직접 적은 메모. 카드 바로 밑에 보이고 누르면 고친다. 노트를 다시 만들어 카드가 없어졌으면 첫 카드에 모아 보인다
 const cardMemo=(m,pg)=>{const all=S.cm[m]||{},l=Note.cards(S.notes[m],rvOf(m)),ids=[pg.id,...(l[0]?.id===pg.id?Object.keys(all).filter(c=>!l.some(p=>p.id===c)):[])];
- return ids.filter(c=>all[c]?.t).map(c=>`<button class="cmemo" data-a="cmemo" data-v="${esc(m+','+c)}"><span class="s">내 메모${c!==pg.id||all[c].h!==pg.t?` · ‘${esc(all[c].h)}’ 카드에 적음`:''}</span><span class="pre">${esc(all[c].t)}</span></button>`).join('')};
+ return ids.filter(c=>all[c]?.t).map(c=>`<button class="cmemo" data-a="cmemo" data-v="${esc(m+','+c)}">${c!==pg.id||all[c].h!==pg.t?`<span class="s">‘${esc(all[c].h)}’ 카드에 적음</span>`:''}<span class="pre">${esc(all[c].t)}</span></button>`).join('')};
 // 문제 하나. free면 연습이라 다음에 나올 날을 적지 않는다. many면 한 화면에 여러 개가 있어서 고른 번호에 말 번호를 붙이고, 모르겠음도 문제마다 둔다
 const LIGHT='가볍게 보는 카드예요. 한 번 훑으면 되고, 복습에는 나오지 않아요.';
 const asks=c=>c.ks.filter(k=>askOf({m:c.m,k,t:c.t?.[k]}));
