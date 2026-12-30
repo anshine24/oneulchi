@@ -199,7 +199,7 @@ note(){
  const ks=x?[]:asks(v.q);
  return `<div class="bar"><i style="width:${(at+1)/l.length*100}%"></i></div><div class="w nt"><div class="top"><span class="s">${esc(m.t)} · ${at+1} / ${l.length}</span>${quit}</div>
  <div class="pg" data-n="${esc(m.id)}" data-c="${esc(l[at].id)}">${Note.html(n,rv,l[at],{vid:m.vid,hide:x})}</div>${cardMemo(m.id,l[at])}${quizzes(v.q,ks,ks,true)}${n.task&&!n.task[l[at].id]?`<p class="s">${LIGHT}</p>${n.task0?.[l[at].id]?`<button class="lk" data-a="tback" data-v="${esc(m.id+','+l[at].id)}">지운 문제 되돌리기</button>`:''}`:''}${ks.length&&ks.every(k=>k in v.q.a)?'<button class="lk" data-a="again">다른 문제로 다시 풀기</button>':''}</div>
- <div class="foot"><div class="w">${x?`<p class="s">${n.task?'누르면 열리고, 한 번 더 누르면 가려요.':'누르면 열리고, 몰랐다면 한 번 더 누르세요. 몰랐던 말은 내일 오답 복습에 나와요.'}</p>`:any?'':`<p class="s">기억하고 싶은 말을 누르면 형광 표시가 ${n.task?'돼요':'되고, 문제로 먼저 나와요'}. 카드를 꾹 누르면 메모를 쓸 수 있어요.</p>`}
+ <div class="foot"><div class="w">${x?`<p class="s">${n.task?'누르면 열리고, 한 번 더 누르면 가려요.':'누르면 열리고, 몰랐다면 한 번 더 누르세요. 몰랐던 말은 내일 오답 복습에 나와요.'}</p>`:any?'':`<p class="s">기억하고 싶은 말을 누르면 형광 표시가 ${n.task?'돼요':'되고, 문제로 먼저 나와요'}. ${matchMedia('(pointer:fine)').matches?'카드를 우클릭하면':'카드를 꾹 누르면'} 메모를 쓸 수 있어요.</p>`}
  <div class="row sp"><button class="lk" data-a="hide" aria-pressed="${!!x}">${x?'다시 보기':'가리고 보기'}</button>${more&&!last?'<button class="lk" data-a="more">더 보기</button>':''}</div>
  <div class="row"><button class="btn q pv" data-a="page" data-v="-1" aria-label="이전 카드" ${at?'':'disabled'}>${ic('back')}</button>${!last?'<button class="btn" data-a="page" data-v="1">다음 카드</button>':!more?start||shut:start?start+`<button class="btn q pv" data-a="page" data-v="1" aria-label="카드에 없는 내용" style="transform:scaleX(-1)">${ic('back')}</button>`:'<button class="btn" data-a="page" data-v="1">카드에 없는 내용</button>'}</div></div></div>`},
 drill(){
@@ -577,7 +577,8 @@ main.addEventListener('pointermove',e=>{if(hold&&Math.hypot(e.clientX-hold.x,e.c
 for(const n of['pointerup','pointercancel'])document.addEventListener(n,letGo);
 addEventListener('scroll',letGo,true);
 document.addEventListener('click',e=>{if(held&&Date.now()-held<5000&&(main.contains(e.target)||e.target===sheet)){e.stopImmediatePropagation();e.preventDefault()}held=0},true);
-main.addEventListener('contextmenu',e=>{if((hold||held)&&e.target.closest('.pg[data-c]'))e.preventDefault()});
+// PC에서는 오른쪽 버튼으로도 연다. 끌어서 고른 글이 있으면 복사할 수 있게 원래 메뉴를 둔다
+main.addEventListener('contextmenu',e=>{const p=S&&!e.target.closest('a')&&e.target.closest('.pg[data-c]');if(!p||!hold&&!held&&String(getSelection()))return;e.preventDefault();const touch=!!hold;letGo();if(sheet.open||held)return;if(touch)held=Date.now();drag=null;ACT.cmemo(p.dataset.n+','+p.dataset.c)});
 // PC에서는 한 낱말에서 다른 낱말까지 끌어 한 번에 형광 표시한다
 let drag=null;
 const spot=e=>{const x=S&&inkOn(e.target)&&/^(.*),(\d+),(\d+)$/.exec(e.target.closest?.('.t')?.dataset.v||'');return x?{m:inkOn(e.target),id:x[1],a:+x[2],b:+x[3]}:null};
