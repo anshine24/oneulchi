@@ -18,6 +18,7 @@ const ic=n=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></sv
 // scan이 붙은 mat 줄은 자료가 아니라, 글 칸에 넣으려고 찍은 사진이다. 집 PC가 읽어 주면 글만 옮기고 지운다(scan.js)
 // part가 붙은 mat 줄은 통째로 담은 책의 한 토막이다(book.js)
 // 읽기만 하는 것: note 자료별 요약노트(형식은 note.js), plan:main 운동 계획. 예전 사지선다의 quiz, q 줄은 읽지도 지우지도 않는다
+// cm 자료별로 카드에 직접 적은 메모{카드 번호:{t 글, h 적을 때의 카드 제목, at}}. 지우면 t를 비워 둔다. 노트를 다시 만들어도, 복습 기록을 되돌려도 남는다
 // 이 기기에만 남는 것: 적던 글(draft), 보던 노트 카드(rev), 풀던 문제(qz), 오늘 더 하기로 한 복습 카드 수(plus)
 // plan:v2(없으면 예전 plan:main)는 앱이 읽기만 하는 운동 계획이다. order 순서대로 돌고, 거른 날이 있으면 다음 순서부터 잇는다. 계획이 없으면 data.js의 PLAN을 쓴다
 // kept: 그날 다른 묶음으로 바꾸기 전에 하던 것. 묶음 이름마다 따로 둔다
@@ -52,7 +53,7 @@ function fromRows(rows){
  const gone=rows['set:gone']?.ids||[],mr=Object.fromEntries(of('mat'));
  const jobs=Object.fromEntries(of('job')),scans=of('mat').filter(([,v])=>v.scan).map(([,v])=>v).sort((a,b)=>a.at-b.at);scans.forEach(x=>delete mr[x.id]);const parts=of('mat').filter(([,v])=>v.part).map(([,v])=>v);
  return{gone,jobs,scans,parts,plan:rows['plan:v2']||rows['plan:main']||null,mats:[...of('mat').filter(([k,v])=>!seed(k)&&!v.scan&&!v.part).map(([k,v])=>filled(v,jobs[k])).sort(byNew),...MATS.filter(m=>!gone.includes(m.id)).map(m=>({...m,...mr[m.id]}))],
-  notes:Object.fromEntries(of('note').map(([k,n])=>[k,trim(n,mr[k])])),rv:Object.fromEntries(of('rv').map(([k,v])=>[k,{...Note.blank(),...v}])),
+  notes:Object.fromEntries(of('note').map(([k,n])=>[k,trim(n,mr[k])])),cm:Object.fromEntries(of('cm')),rv:Object.fromEntries(of('rv').map(([k,v])=>[k,{...Note.blank(),...v}])),
   memos:of('memo').map(([,v])=>v).sort(byNew),wos:Object.fromEntries(of('wo')),pics:Object.fromEntries(of('pic').sort((a,b)=>a[1].at-b[1].at).map(([k,v])=>[v.n||k,v])),logs:Object.fromEntries(of('log')),
   set:{...SET,...rows['set:main']},seen:{d:null,id:null,m:{},...rows['set:seen']},busyOn:rows['now:day']?.busyOn||null}}
 function toRows(S){
@@ -61,6 +62,7 @@ function toRows(S){
  [...S.scans,...S.parts].forEach(m=>o['mat:'+m.id]=m);
  S.memos.forEach(m=>o['memo:'+m.id]=m);
  for(const k in S.rv)o['rv:'+k]=S.rv[k];
+ for(const k in S.cm)o['cm:'+k]=S.cm[k];
  for(const d in S.wos)if(d===day()||S.wos[d].feel||didWo(S.wos[d]))o['wo:'+d]=S.wos[d];
  for(const d in S.logs)o['log:'+d]=S.logs[d];
  for(const n in S.pics)o[picId(n)]={...S.pics[n],n};
@@ -73,7 +75,9 @@ const removable=id=>id.startsWith('memo:')||id.startsWith('pic:')||(id.startsWit
 const mergeSeen=(a,b)=>{const m={...a.m};for(const k in b.m)if(!(m[k]>b.m[k]))m[k]=b.m[k];
  if(a.d===b.d&&a.id!==b.id){if(a.m[b.id])m[b.id]=a.m[b.id];else delete m[b.id]}
  return{...(a.d>=b.d?a:b),m}};
-const merge=(id,theirs,mine)=>id==='set:seen'&&theirs?.m?mergeSeen(theirs,mine):id.startsWith('log:')&&theirs?.a?{a:[...theirs.a.filter(t=>!mine.a.some(m=>m.k===t.k)),...mine.a]}:mine;
+// 두 기기에서 카드 메모를 적었으면 카드마다 나중 것을 남긴다
+const mergeCm=(a,b)=>{const o={...a};for(const c in b)if(!(o[c]?.at>b[c].at))o[c]=b[c];return o};
+const merge=(id,theirs,mine)=>id.startsWith('cm:')&&theirs?mergeCm(theirs,mine):id==='set:seen'&&theirs?.m?mergeSeen(theirs,mine):id.startsWith('log:')&&theirs?.a?{a:[...theirs.a.filter(t=>!mine.a.some(m=>m.k===t.k)),...mine.a]}:mine;
 
 let ex=null; // 지금 보이는 상황 연습
 let S=null,store=null,link={s:'loading',at:null};
@@ -194,8 +198,8 @@ note(){
  if(v.q?.m!==m.id||v.q.c!==l[at].id)v.q=deal({m:m.id,c:l[at].id});else revive(v.q);
  const ks=x?[]:asks(v.q);
  return `<div class="bar"><i style="width:${(at+1)/l.length*100}%"></i></div><div class="w nt"><div class="top"><span class="s">${esc(m.t)} · ${at+1} / ${l.length}</span>${quit}</div>
- <div class="pg" data-n="${esc(m.id)}">${Note.html(n,rv,l[at],{vid:m.vid,hide:x})}</div>${quizzes(v.q,ks,ks,true)}${n.task&&!n.task[l[at].id]?`<p class="s">${LIGHT}</p>${n.task0?.[l[at].id]?`<button class="lk" data-a="tback" data-v="${esc(m.id+','+l[at].id)}">지운 문제 되돌리기</button>`:''}`:''}${ks.length&&ks.every(k=>k in v.q.a)?'<button class="lk" data-a="again">다른 문제로 다시 풀기</button>':''}</div>
- <div class="foot"><div class="w">${x?`<p class="s">${n.task?'누르면 열리고, 한 번 더 누르면 가려요.':'누르면 열리고, 몰랐다면 한 번 더 누르세요. 몰랐던 말은 내일 오답 복습에 나와요.'}</p>`:any?'':`<p class="s">기억하고 싶은 말을 누르면 형광 표시가 ${n.task?'돼요':'되고, 문제로 먼저 나와요'}.</p>`}
+ <div class="pg" data-n="${esc(m.id)}" data-c="${esc(l[at].id)}">${Note.html(n,rv,l[at],{vid:m.vid,hide:x})}</div>${cardMemo(m.id,l[at])}${quizzes(v.q,ks,ks,true)}${n.task&&!n.task[l[at].id]?`<p class="s">${LIGHT}</p>${n.task0?.[l[at].id]?`<button class="lk" data-a="tback" data-v="${esc(m.id+','+l[at].id)}">지운 문제 되돌리기</button>`:''}`:''}${ks.length&&ks.every(k=>k in v.q.a)?'<button class="lk" data-a="again">다른 문제로 다시 풀기</button>':''}</div>
+ <div class="foot"><div class="w">${x?`<p class="s">${n.task?'누르면 열리고, 한 번 더 누르면 가려요.':'누르면 열리고, 몰랐다면 한 번 더 누르세요. 몰랐던 말은 내일 오답 복습에 나와요.'}</p>`:any?'':`<p class="s">기억하고 싶은 말을 누르면 형광 표시가 ${n.task?'돼요':'되고, 문제로 먼저 나와요'}. 카드를 꾹 누르면 메모를 쓸 수 있어요.</p>`}
  <div class="row sp"><button class="lk" data-a="hide" aria-pressed="${!!x}">${x?'다시 보기':'가리고 보기'}</button>${more&&!last?'<button class="lk" data-a="more">더 보기</button>':''}</div>
  <div class="row"><button class="btn q pv" data-a="page" data-v="-1" aria-label="이전 카드" ${at?'':'disabled'}>${ic('back')}</button>${!last?'<button class="btn" data-a="page" data-v="1">다음 카드</button>':!more?start||shut:start?start+`<button class="btn q pv" data-a="page" data-v="1" aria-label="카드에 없는 내용" style="transform:scaleX(-1)">${ic('back')}</button>`:'<button class="btn" data-a="page" data-v="1">카드에 없는 내용</button>'}</div></div></div>`},
 drill(){
@@ -211,7 +215,7 @@ drill(){
  if(!cd)return `${top}${ques(c,p,z.o)}</div><div class="foot"><div class="w">${ans?`<button class="btn" data-a="next">${tail?'다음':'결과 보기'}</button>`:'<button class="btn q" data-a="pick" data-v="-1">모르겠음</button>'}</div></div>`;
  // 처음 보는 카드는 카드 아래에 문제가 모두 이어진다. 본 적 있는 카드는 답이 보이지 않게 문제를 한 개씩 먼저 잇고, 다 풀면 그 아래에 카드를 보인다
  const n=S.notes[c.m],pg=cardOf(c),talk=pg.rows.some(r=>r.b.type==='talk'),good=ks.filter(k=>c.a[k]===0).length,show=c.seen?ks.filter(k=>k in c.a||k===wait[0]):ks,
-  card=o=>`<div class="pg" data-n="${esc(c.m)}">${Note.html(n,rvOf(c.m),pg,{vid:m.vid,...o})}</div>`,
+  card=o=>`<div class="pg" data-n="${esc(c.m)}" data-c="${esc(c.c)}">${Note.html(n,rvOf(c.m),pg,{vid:m.vid,...o})}</div>${cardMemo(c.m,pg)}`,
   qs=quizzes(c,ks,show);
  // 응용문제가 있는 노트: 처음 보는 카드는 카드와 문제를 함께, 다음부터는 문제를 풀고 나서 카드를, 다시풀기는 문제만 보인다
  if(n.task){const more=redo?0:(base<0?0:z.l.length-base)+(c.a[ks[0]]<0?1:0),label=redo?(tail?'다음 문제':'마치기'):z.i+1<cut?'다음 카드':more?`다시풀기 ${more}개 풀기`:'마치기';
@@ -236,6 +240,9 @@ memo(){
  ${A.length?`<ul style="margin-top:14px">${A.map(memoLi).join('')}</ul>`:`<p class="empty">${D.length?'남은 메모가 없어요.':'아직 메모가 없어요. 위에 한 줄 적어 보세요.'}</p>`}
  ${D.length?`<section class="sec"><h2>완료 ${D.length}</h2><ul>${D.map(memoLi).join('')}</ul></section>`:''}</div>`}
 };
+// 카드에 직접 적은 메모. 카드 바로 밑에 보이고 누르면 고친다. 노트를 다시 만들어 카드가 없어졌으면 첫 카드에 모아 보인다
+const cardMemo=(m,pg)=>{const all=S.cm[m]||{},l=Note.cards(S.notes[m],rvOf(m)),ids=[pg.id,...(l[0]?.id===pg.id?Object.keys(all).filter(c=>!l.some(p=>p.id===c)):[])];
+ return ids.filter(c=>all[c]?.t).map(c=>`<button class="cmemo" data-a="cmemo" data-v="${esc(m+','+c)}"><span class="s">내 메모${c!==pg.id||all[c].h!==pg.t?` · ‘${esc(all[c].h)}’ 카드에 적음`:''}</span><span class="pre">${esc(all[c].t)}</span></button>`).join('')};
 // 문제 하나. free면 연습이라 다음에 나올 날을 적지 않는다. many면 한 화면에 여러 개가 있어서 고른 번호에 말 번호를 붙이고, 모르겠음도 문제마다 둔다
 const LIGHT='가볍게 보는 카드예요. 한 번 훑으면 되고, 복습에는 나오지 않아요.';
 const asks=c=>c.ks.filter(k=>askOf({m:c.m,k,t:c.t?.[k]}));
@@ -365,6 +372,10 @@ const ACT={
   if(!cd)addLog({k:'z'+Date.now(),id:c.m,r:'quiz',w:k,ok:+n===0});render();$(cd?`#q${asks(c).indexOf(k)} .res`:'.res')?.focus({preventScroll:true})},
  // 응용문제의 답을 연다
  peek(){(cur==='note'?S.rev.q:S.qz.l[S.qz.i]).open=true;render();$('.quiz .ans')?.focus({preventScroll:true});$('.quiz')?.lastElementChild.scrollIntoView({block:'nearest'})},
+ // 카드를 꾹 누르거나 적어 둔 메모를 누르면 고친다
+ cmemo(v){const[m,c]=v.split(','),x=S.cm[m]?.[c],t=Note.cards(S.notes[m],rvOf(m)).find(p=>p.id===c)?.t||x?.h;
+  open(`${head('카드 메모')}<p class="s">${esc(t)}</p><form data-f="cmemo" data-k="${esc(v)}"><label class="f" for="cmt">내 메모<textarea id="cmt" rows="5" maxlength="5000">${esc(x?.t)}</textarea></label><div class="acts"><button class="btn y">저장</button>${x?.t?`<button type="button" class="btn q" data-a="cmdel" data-v="${esc(v)}" style="color:var(--red)">메모 삭제</button>`:''}</div></form>`);$('#cmt').focus()},
+ cmdel(v){const[m,c]=v.split(',');sheet.close();withUndo('카드 메모를 삭제했어요',()=>{S.cm[m]={...S.cm[m],[c]:{...S.cm[m]?.[c],t:'',at:Date.now()}}})},
  // '문제' 글자를 누르면 그 문제만 새로 만들거나 지운다
  tfix(v){const[m,c]=v.split(','),t=S.notes[m]?.task?.[c],w=tfixOf(m,c);if(!t)return;
   open(`${head('이 문제 고치기')}<p class="ctx pre">${esc(t.q)}</p>${t.re&&w!=='wait'?`<p class="s" style="margin-top:10px">지난번에 바꾼 까닭: ${esc(t.re)}</p>`:''}
@@ -529,6 +540,8 @@ const SUBMIT={
  check(v){const j=S.jobs[v];if(j?.ask){const m=S.mats.find(x=>x.id===v);m.fix=j.ask.map((_,i)=>$('#d'+i).value.trim());m.ask++;sheet.close();render();return toast('확인했어요. 노트는 집 PC가 만들어요')}
   const m=S.mats.find(x=>x.id===v),l=S.jobs[v].pages.map((_,i)=>$('#pg'+i).value.trim());if(!l.some(Boolean))return toast('글이 비어 있어요');
   m.read=l;m.ask++;sheet.close();render();toast('집 PC에 맡겼어요')},
+ cmemo(v){const[m,c]=v.split(','),t=$('#cmt').value.trim(),old=S.cm[m]?.[c];if(!t)return old?.t?ACT.cmdel(v):toast('메모를 적어 주세요');
+  (S.cm[m]||={})[c]={t,h:Note.cards(S.notes[m],rvOf(m)).find(p=>p.id===c)?.t||old?.h||'',at:Date.now()};sheet.close();render();toast('메모를 저장했어요')},
  // 새 문제를 맡긴다. 본 적 있는 카드는 내일 새 문제로 다시 나온다
  tfix(v){const[m,c]=v.split(','),x=S.mats.find(x=>x.id===m),t=S.notes[m]?.task?.[c],r=S.rv[m]?.card?.[c],f=x?.tfix?.[c];if(!x||!t)return toast('이미 지워진 문제예요');
   const why=$('#twhy').value.trim();x.tfix={...x.tfix,[c]:{n:Date.now(),why:why||undefined,old:[...(f?.old||[]),{q:t.q,a:t.a,why:why||undefined}].slice(-5)}};
@@ -555,6 +568,16 @@ main.addEventListener('touchend',e=>{if(!tx)return;const t=e.changedTouches[0],x
 document.addEventListener('keydown',e=>{if(S&&cur==='note'&&!sheet.open&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&/^Arrow(Left|Right)$/.test(e.key))ACT.page(e.key==='ArrowRight'?1:-1)});
 // 화면의 그 자리가 어느 노트인지. 형광 표시는 그 노트에 남긴다
 const inkOn=el=>el?.closest?.('[data-n]')?.dataset.n;
+// 카드를 꾹 누르면 메모를 쓴다. 손가락이 움직이면(넘기기, 내리기, 끌어 표시하기) 그만둔다. 뗄 때 따라오는 누르기는 막아 형광 표시가 되지 않게 한다
+let hold=null,held=0;
+const letGo=()=>{clearTimeout(hold?.t);hold=null};
+main.addEventListener('pointerdown',e=>{letGo();held=0;const p=S&&e.isPrimary&&!e.button&&!e.target.closest('a')&&e.target.closest('.pg[data-c]');if(!p)return;const v=p.dataset.n+','+p.dataset.c;
+ hold={x:e.clientX,y:e.clientY,t:setTimeout(()=>{hold=null;if(sheet.open)return;held=Date.now();drag=null;ACT.cmemo(v)},550)}});
+main.addEventListener('pointermove',e=>{if(hold&&Math.hypot(e.clientX-hold.x,e.clientY-hold.y)>10)letGo()});
+for(const n of['pointerup','pointercancel'])document.addEventListener(n,letGo);
+addEventListener('scroll',letGo,true);
+document.addEventListener('click',e=>{if(held&&Date.now()-held<5000&&(main.contains(e.target)||e.target===sheet)){e.stopImmediatePropagation();e.preventDefault()}held=0},true);
+main.addEventListener('contextmenu',e=>{if((hold||held)&&e.target.closest('.pg[data-c]'))e.preventDefault()});
 // PC에서는 한 낱말에서 다른 낱말까지 끌어 한 번에 형광 표시한다
 let drag=null;
 const spot=e=>{const x=S&&inkOn(e.target)&&/^(.*),(\d+),(\d+)$/.exec(e.target.closest?.('.t')?.dataset.v||'');return x?{m:inkOn(e.target),id:x[1],a:+x[2],b:+x[3]}:null};
